@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/application-local.properties)",
+      "Edit(**/application-local.properties)",
+      "Read(**/.env)",
+      "Bash(cat *application-local.properties*)",
+      "Bash(less *application-local.properties*)",
+      "Bash(head *application-local.properties*)",
+      "Bash(tail *application-local.properties*)"
+    ]
+  }
+}
