@@ -1,0 +1,17 @@
+target/
+.idea/
+*.iml
+.vscode/
+.env
+
+# Credenciales locales
+application-local.properties
+
+# Registros de ./iniciar.sh
+logs/
+
+# Panel compilado (se empaqueta en la pasarela)
+nexacreon-web/dist/
+
+# Configuracion local de Claude Code (permisos personales)
+.claude/settings.local.json

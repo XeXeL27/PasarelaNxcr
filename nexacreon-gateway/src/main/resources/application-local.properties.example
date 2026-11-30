@@ -1,0 +1,12 @@
+# Copiar como application-local.properties y poner los datos de tu base.
+spring.datasource.url=jdbc:postgresql://localhost:5432/pasarela
+spring.datasource.username=postgres
+spring.datasource.password=CAMBIAR
+spring.jpa.hibernate.ddl-auto=update
+
+# Secreto propio: python3 -c 'import secrets;print(secrets.token_urlsafe(48))'
+nexacreon.security.secret=CAMBIAR
+
+# Administrador inicial (solo se usa si todavia no existe ningun administrador).
+nexacreon.admin.username=admin
+nexacreon.admin.password=CAMBIAR

@@ -1,0 +1,122 @@
+/*
+ * Tokens del panel Nexacreon. Estilo "relieve": las superficies se levantan, los campos se
+ * hunden y los botones son teclas. Colores sacados del logo (gato): carmesi como color
+ * principal, vino oscuro para textos fuertes, dorado del aro para el foco y la opcion activa,
+ * naranja del pelaje para destacar cifras.
+ *
+ * Ninguna pantalla define colores ni sombras sueltas: todo sale de aca.
+ */
+:root {
+  /* ---- marca (logo) */
+  --primario: #8c1d2f;          /* granate (carmesi oscuro): boton principal, enlaces, activo */
+  --primario-claro: #a72b40;
+  --primario-oscuro: #641322;
+  --primario-neblina: #f5e8ea;  /* fondos suaves con tinte granate */
+  --tinta: #2a0a12;             /* vino casi negro del fondo del logo: titulos */
+  --dorado: #c59028;            /* aro del logo: foco y opcion activa */
+  --dorado-claro: #e9c46f;
+  --naranja-logo: #f39a35;      /* pelaje: cifras destacadas */
+  --exito: #12805c;
+
+  /* ---- superficies y texto (grises calidos, para no chocar con el carmesi) */
+  --fondo: #eee9e6;
+  --superficie: #f8f5f3;
+  --blanco: #ffffff;
+  --entrada: #f4f0ed;
+  --texto: #24171b;
+  --tenue: #77696c;
+  --linea: #d8cdc8;
+  --linea-suave: #e8e0dc;
+  --sombra: rgba(58, 13, 22, 0.16);
+  --sombra-suave: rgba(58, 13, 22, 0.08);
+
+  /* ---- un color por tipo de accion (siempre el mismo) */
+  --tono-primario: #8c1d2f;  /* accion principal de la pantalla */
+  --tono-azul: #2f6bd8;      /* editar */
+  --tono-verde: #2e7d4f;     /* guardar, aprobar, habilitar */
+  --tono-rojo: #b42318;      /* eliminar, anular, dar de baja (rojo ladrillo, distinto del granate) */
+  --tono-naranja: #ea580c;   /* suspender, advertir */
+  --tono-celeste: #0284c7;   /* enviar, generar claves */
+  --tono-morado: #7c3aed;    /* consultar a un sistema externo (banco) */
+  --tono-turquesa: #0d9488;  /* ver QR, documentos */
+  --tono-oscuro: #3b4351;    /* abrir otra vista */
+  --tono-excel: #1d7044;
+  --tono-pdf: #9b1b30;
+
+  /* ---- insignias de estado */
+  --insignia-verde: #2e7d4f;
+  --insignia-ambar: #b7791f;
+  --insignia-roja: #b42335;
+  --insignia-azul: #2f6bd8;
+  --insignia-morada: #7c3aed;
+  --insignia-dorada: #a87716;
+  --insignia-gris: #7a6e70;
+
+  /* ---- error y foco de los campos */
+  --error: #c0303f;
+  --foco: var(--dorado);
+  --anillo-foco: 0 0 0 3px rgba(197, 144, 40, 0.28);
+  --anillo-error: 0 0 0 3px rgba(192, 48, 63, 0.22);
+
+  /* ---- profundidad: LEVANTADO */
+  --grad-levantado: linear-gradient(#ffffff 0%, #faf8f7 60%, #efeae7 100%);
+  --sombra-levantado: 0 1px 2px var(--sombra), 0 4px 10px -3px var(--sombra);
+  --sombra-levantado-hover: 0 2px 3px var(--sombra), 0 8px 18px -6px var(--sombra);
+
+  /* Tarjeta: sombra corta pegada (borde), una media y una larga y difusa (altura) */
+  --grad-tarjeta: linear-gradient(#ffffff 0%, #f8f5f3 60%, #f2eeeb 100%);
+  --sombra-tarjeta: 0 1px 2px rgba(58, 13, 22, 0.12), 0 4px 8px -2px rgba(58, 13, 22, 0.1),
+    0 16px 32px -12px rgba(58, 13, 22, 0.2);
+
+  /* Ventana (modal) */
+  --sombra-ventana: 0 2px 4px rgba(58, 13, 22, 0.14), 0 30px 60px -12px rgba(58, 13, 22, 0.28);
+  --velo: rgba(36, 23, 27, 0.45);
+
+  /* HUNDIDO (campos) */
+  --grad-hundido: linear-gradient(#efeae7, #ffffff);
+  --sombra-hundido: inset 0 2px 4px var(--sombra), 0 1px 0 rgba(255, 255, 255, 0.95);
+  --panel-hundido: #ece6e2;
+
+  /* PRESIONADO */
+  --grad-presionado: linear-gradient(#e6e0dc, #eeeae7);
+
+  /* ---- menu lateral y encabezado de tablas */
+  --grad-menu: linear-gradient(180deg, #2b0b13 0%, #1d070c 55%, #130407 100%);
+  --grad-tabla: linear-gradient(#3b101a, #2a0a12);
+  --grad-barra: linear-gradient(#fefdfd, #ece7e4);
+  --grad-cabecera-ventana: linear-gradient(#fefdfd, #ebe5e2);
+  --grad-pie-ventana: linear-gradient(#efeae7, #f8f5f3);
+  --grad-fila-hover: linear-gradient(#ffffff, #f7eef0);
+
+  /* ---- radios */
+  --r-tarjeta: 14px;
+  --r-ventana: 16px;
+  --r-campo: 10px;
+  --r-campo-ficha: 12px;
+  --r-boton: 11px;
+  --r-boton-chico: 9px;
+  --r-menu: 14px;
+  --r-tooltip: 8px;
+  --r-pildora: 999px;
+
+  /* ---- tipografia */
+  --fuente: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --t-titulo-pantalla: 700 20px/1.25 var(--fuente);
+  --t-titulo-ventana: 700 17px/1.3 var(--fuente);
+  --t-subtitulo: 500 13px/1.4 var(--fuente);
+  --t-texto: 400 14px/1.45 var(--fuente);
+  --t-etiqueta: 600 12px/1.3 var(--fuente);
+  --t-valor: 500 14.5px/1.35 var(--fuente);
+
+  /* ---- movimiento */
+  --ease-out-cubic: cubic-bezier(0.33, 1, 0.68, 1);
+  --ease-out-back: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-dibujo: cubic-bezier(0.65, 0, 0.45, 1);
+
+  /* ---- medidas */
+  --menu-ancho: 260px;
+  --menu-compacto: 76px;
+  --barra-alto: 60px;
+
+  color-scheme: light;
+}
