@@ -10,6 +10,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,7 +59,7 @@ public class MerchantService {
     }
 
     /** authorizationId null o vacio = conservar la que ya estaba guardada. */
-    public record BnbCredentialsData(String accountId, String authorizationId, String destinationAccountId) {
+    public record ProviderCredentialsData(String accountId, String authorizationId, String destinationAccountId) {
     }
 
     public record NewApiKey(String apiKey, String prefix, Instant createdAt) {
@@ -92,20 +94,20 @@ public class MerchantService {
         if (m.getStatus() == MerchantStatus.SUSPENDED) {
             throw new BusinessRuleException("El comercio esta suspendido y no puede generar cobros");
         }
-        if (m.getSettlementMode() == SettlementMode.DIRECT && !m.hasBnbCredentials()) {
+        if (m.getSettlementMode() == SettlementMode.DIRECT && !m.hasProviderCredentials()) {
             throw new BusinessRuleException(
-                    "El comercio cobra en su propia cuenta BNB pero todavia no tiene credenciales configuradas");
+                    "El comercio cobra en su propia cuenta del banco pero todavia no tiene credenciales configuradas");
         }
         return m;
     }
 
     /** Credenciales para hablar con el banco en nombre del comercio (descifradas). */
     public ProviderCredentials credentialsFor(Merchant m) {
-        if (!m.hasBnbCredentials()) {
-            throw new BusinessRuleException("El comercio " + m.getId() + " no tiene credenciales BNB");
+        if (!m.hasProviderCredentials()) {
+            throw new BusinessRuleException("El comercio " + m.getId() + " no tiene credenciales del banco");
         }
-        return new ProviderCredentials(m.getBnbAccountId(), crypto.decrypt(m.getBnbAuthorizationEncrypted()),
-                m.getBnbDestinationAccountId() == null ? "1" : m.getBnbDestinationAccountId());
+        return new ProviderCredentials(m.getProviderAccountId(), crypto.decrypt(m.getProviderAuthorizationEncrypted()),
+                m.getProviderDestinationAccountId() == null ? "1" : m.getProviderDestinationAccountId());
     }
 
     /** Secreto para firmar los avisos al comercio (descifrado); null si no tiene. */
@@ -152,20 +154,20 @@ public class MerchantService {
     }
 
     @Transactional
-    public Merchant updateBnbCredentials(String id, BnbCredentialsData data) {
+    public Merchant updateProviderCredentials(String id, ProviderCredentialsData data) {
         Merchant m = get(id);
         String encrypted;
         if (data.authorizationId() == null || data.authorizationId().isBlank()) {
-            if (!m.hasBnbCredentials()) {
-                throw new BusinessRuleException("authorizationId", "Ingrese la clave de autorizacion del BNB");
+            if (!m.hasProviderCredentials()) {
+                throw new BusinessRuleException("authorizationId", "Ingrese la clave de autorizacion del banco");
             }
-            encrypted = m.getBnbAuthorizationEncrypted();
+            encrypted = m.getProviderAuthorizationEncrypted();
         } else {
             encrypted = crypto.encrypt(data.authorizationId().trim());
         }
         String dest = "2".equals(data.destinationAccountId()) ? "2" : "1";
-        m.updateBnbCredentials(data.accountId().trim(), encrypted, dest, Instant.now(clock));
-        log.info("Credenciales BNB actualizadas para comercio {} (cuenta {})", id, data.accountId());
+        m.updateProviderCredentials(data.accountId().trim(), encrypted, dest, Instant.now(clock));
+        log.info("Credenciales del banco actualizadas para comercio {} (cuenta {})", id, data.accountId());
         return m;
     }
 
@@ -222,11 +224,12 @@ public class MerchantService {
     }
 
     /**
-     * Comercio de prueba para el simulador: TIENDA 2 cobra en su propia cuenta BNB (modo DIRECT),
-     * con QR de 30 minutos y avisos al receptor de prueba del simulador. Solo se crea si no existe.
+     * Comercio de prueba para el simulador: TIENDA 2 cobra en su propia cuenta del banco (modo DIRECT),
+     * con QR de 30 minutos y avisos al receptor de prueba del simulador, que corre en la misma pasarela
+     * (hooksBaseUrl es la direccion de esta pasarela, ej. http://localhost:8080). Solo se crea si no existe.
      */
     @Transactional
-    public void ensureDemoDirectMerchant(String simulatorBaseUrl) {
+    public void ensureDemoDirectMerchant(String hooksBaseUrl) {
         if (repository.existsById(DEMO_DIRECT_ID)) {
             return;
         }
@@ -235,16 +238,46 @@ public class MerchantService {
                 SettlementMode.DIRECT, now);
         m.updateProfile("TIENDA 2", "TIENDA 2 S.R.L.", repository.findByTaxId("2000002").isPresent() ? null : "2000002",
                 "MARIA LOPEZ", "contacto@tienda2.bo", "70000002", m.getCommissionRate(), SettlementMode.DIRECT, now);
-        // El simulador acepta cualquier credencial: estas representan la cuenta BNB propia de la tienda.
-        m.updateBnbCredentials("tienda2-sim-account", crypto.encrypt("tienda2-sim-secret"), "1", now);
-        m.updateIntegration(30, simulatorBaseUrl + "/sim/merchant-hooks/" + DEMO_DIRECT_ID, now);
+        // El simulador acepta cualquier credencial: estas representan la cuenta propia de la tienda en el banco.
+        m.updateProviderCredentials("tienda2-sim-account", crypto.encrypt("tienda2-sim-secret"), "1", now);
+        m.updateIntegration(30, hooksBaseUrl + "/sim/merchant-hooks/" + DEMO_DIRECT_ID, now);
         newWebhookSecret(m, now);
         repository.save(m);
-        log.info("Comercio de prueba {} creado (cobra en su propia cuenta BNB, QR de 30 min, avisos al simulador)",
+        log.info("Comercio de prueba {} creado (cobra en su propia cuenta del banco, QR de 30 min, avisos al simulador)",
                 DEMO_DIRECT_ID);
     }
 
     public static final String DEMO_DIRECT_ID = "tienda-2";
+
+    private static final Pattern LOCAL_SIMULATOR_HOOK = Pattern.compile("^http://localhost:\\d+(?:/[^/]+)*?/sim/merchant-hooks/(.+)$");
+
+    /**
+     * Las tiendas de prueba avisan al receptor del simulador, que ahora vive en esta pasarela: si la
+     * pasarela arranca en otro puerto, la direccion guardada (http://localhost:PUERTO[/ruta]/sim/merchant-hooks/X)
+     * quedaria apuntando a un puerto que ya no es. Reescribe solo la base de esas direcciones.
+     *
+     * @param hooksBaseUrl direccion de esta pasarela, sin barra final (ej. http://localhost:8080)
+     * @return cuantos comercios se corrigieron
+     */
+    @Transactional
+    public int repointLocalSimulatorHooks(String hooksBaseUrl) {
+        String current = hooksBaseUrl + "/sim/merchant-hooks/";
+        Instant now = Instant.now(clock);
+        int fixed = 0;
+        for (Merchant m : repository.findByWebhookUrlStartingWith("http://localhost:")) {
+            String url = m.getWebhookUrl();
+            Matcher match = url == null ? null : LOCAL_SIMULATOR_HOOK.matcher(url);
+            if (match == null || !match.matches() || url.startsWith(current)) {
+                continue;
+            }
+            m.repointWebhookUrl(current + match.group(1), now);
+            fixed++;
+        }
+        if (fixed > 0) {
+            log.info("{} comercios de prueba con la direccion de aviso corregida a {}", fixed, hooksBaseUrl);
+        }
+        return fixed;
+    }
 
     /** Crea un comercio minimo para cobros antiguos que no tienen comercio registrado. */
     @Transactional

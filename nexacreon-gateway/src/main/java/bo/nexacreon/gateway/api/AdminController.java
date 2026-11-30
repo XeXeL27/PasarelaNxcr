@@ -71,9 +71,9 @@ public class AdminController {
         return MerchantResponse.of(merchants.updateBankAccount(id, req.toData()));
     }
 
-    @PutMapping("/merchants/{id}/bnb-credentials")
-    public MerchantResponse bnb(@PathVariable String id, @Valid @RequestBody MerchantRequests.BnbCredentials req) {
-        return MerchantResponse.of(merchants.updateBnbCredentials(id, new MerchantService.BnbCredentialsData(
+    @PutMapping("/merchants/{id}/bank-credentials")
+    public MerchantResponse bankCredentials(@PathVariable String id, @Valid @RequestBody MerchantRequests.BankCredentials req) {
+        return MerchantResponse.of(merchants.updateProviderCredentials(id, new MerchantService.ProviderCredentialsData(
                 req.accountId(), req.authorizationId(), req.destinationAccountId())));
     }
 

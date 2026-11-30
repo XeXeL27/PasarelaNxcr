@@ -30,7 +30,7 @@ public class BrandRenameMigration {
 
     public void run() {
         // H2 (tests, modo por defecto) es siempre una base nueva en memoria: no hay nada que migrar.
-        if (isPostgres()) {
+        if (Databases.isPostgres(jdbc)) {
             List<String> stale = jdbc.queryForList("""
                     select conname from pg_constraint
                     where conrelid = 'payments'::regclass and contype = 'c'
@@ -53,11 +53,5 @@ public class BrandRenameMigration {
         }
         jdbc.update("update app_users set full_name = ? where full_name = ?",
                 "ADMINISTRADOR " + NEW, "ADMINISTRADOR " + OLD);
-    }
-
-    private boolean isPostgres() {
-        // Por el driver y no por version(): H2 en MODE=PostgreSQL tambien dice "PostgreSQL".
-        String product = jdbc.execute((java.sql.Connection c) -> c.getMetaData().getDatabaseProductName());
-        return product != null && product.toLowerCase().contains("postgres");
     }
 }

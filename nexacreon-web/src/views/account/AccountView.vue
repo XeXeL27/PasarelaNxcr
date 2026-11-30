@@ -14,7 +14,7 @@ import ApiKeyRevealWindow from '../shared/ApiKeyRevealWindow.vue'
 import MerchantIntegration from '../shared/MerchantIntegration.vue'
 import { api } from '@/lib/api'
 import { v, validate } from '@/lib/rules'
-import { bankAccountType, currencies, roles, settlementMode } from '@/lib/labels'
+import { bankAccountType, bankEnvironments, currencies, label, roles, settlementMode } from '@/lib/labels'
 import { fmtDateTime, fmtNumber } from '@/lib/format'
 import type { Merchant, NewApiKey } from '@/lib/types'
 import { useFormErrors } from '@/composables/useForm'
@@ -98,7 +98,7 @@ const expires = computed(() => fmtDateTime(session.current?.expiresAt))
           <NxFichaField label="Rol" :model-value="session.user?.role" :options="roles" badge />
           <NxFichaField v-if="!session.isAdmin" label="Comercio" :model-value="session.user?.merchantName" />
           <NxFichaField label="Sesion vence" :display="expires" />
-          <NxFichaField v-if="session.isAdmin && system.info" label="Banco conectado" :display="`BNB ${system.info.bnbEnvironment}`" />
+          <NxFichaField v-if="session.isAdmin && system.info" label="Banco conectado" :display="label(bankEnvironments, system.info.bankEnvironment)" />
           <NxFichaField v-if="session.isAdmin && system.info" label="Comision por defecto" :display="`${fmtNumber(system.info.defaultCommissionPercent)} %`" />
         </NxFicha>
       </section>

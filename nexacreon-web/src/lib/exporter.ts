@@ -93,7 +93,7 @@ export async function pdfDocument(title: string, subtitle?: string, orientation:
   doc.text('NEXACREON', 86, 30)
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(9)
-  doc.text('Pasarela de pagos QR', 86, 45)
+  doc.text('Pasarela de cobros QR', 86, 45)
   doc.setTextColor(58, 13, 22)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(14)

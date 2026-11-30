@@ -9,7 +9,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * Seguridad del panel y de la API (prefijo nexacreon.security).
  *
  * @param secret     secreto del servidor: de el salen la clave que firma los JWT y la que
- *                   cifra las credenciales BNB de los comercios. Si se cambia, las sesiones
+ *                   cifra las credenciales del banco de los comercios. Si se cambia, las sesiones
  *                   abiertas se cierran y las credenciales guardadas hay que volver a cargarlas.
  * @param sessionTtl vigencia del token del panel (se renueva mientras haya actividad)
  */

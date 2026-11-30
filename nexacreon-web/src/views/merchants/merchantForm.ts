@@ -24,7 +24,7 @@ export type BankForm = {
   currency: string
 }
 
-export type BnbForm = {
+export type BankCredentialsForm = {
   accountId: string
   authorizationId: string
   destinationAccountId: string
@@ -55,8 +55,12 @@ export function bankFrom(b: BankAccount | null | undefined): BankForm {
   }
 }
 
-export function bnbFrom(m: Merchant | null): BnbForm {
-  return { accountId: m?.bnb.accountId ?? '', authorizationId: '', destinationAccountId: m?.bnb.destinationAccountId ?? '1' }
+export function bankCredentialsFrom(m: Merchant | null): BankCredentialsForm {
+  return {
+    accountId: m?.bankCredentials.accountId ?? '',
+    authorizationId: '',
+    destinationAccountId: m?.bankCredentials.destinationAccountId ?? '1',
+  }
 }
 
 export const profileRules = {
@@ -101,5 +105,5 @@ export const qrLifetimeHelp =
 
 export const modeHelp: Record<string, string> = {
   COLLECTED: 'Los QR se generan con la cuenta de Nexacreon. Nexacreon le transfiere el neto en cada liquidacion.',
-  DIRECT: 'Los QR se generan con las credenciales BNB del comercio y el banco le deposita directo. Nexacreon le cobra la comision aparte.',
+  DIRECT: 'Los QR se generan con las credenciales del banco del comercio y el banco le deposita directo. Nexacreon le cobra la comision aparte.',
 }

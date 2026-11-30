@@ -23,8 +23,8 @@ import bo.nexacreon.gateway.api.dto.SettlementResponse;
 import bo.nexacreon.gateway.merchant.MerchantService;
 import bo.nexacreon.gateway.payment.PaymentService;
 import bo.nexacreon.gateway.payment.PaymentStatus;
-import bo.nexacreon.gateway.provider.bnb.BnbEnvironment;
-import bo.nexacreon.gateway.provider.bnb.BnbProperties;
+import bo.nexacreon.gateway.provider.bank.BankEnvironment;
+import bo.nexacreon.gateway.provider.bank.BankProperties;
 import bo.nexacreon.gateway.security.Actor;
 import bo.nexacreon.gateway.settlement.SettlementService;
 import jakarta.validation.Valid;
@@ -40,22 +40,22 @@ public class PanelController {
     private final PaymentService payments;
     private final SettlementService settlements;
     private final MerchantService merchants;
-    private final BnbProperties bnb;
+    private final BankProperties bank;
 
     public PanelController(PaymentService payments, SettlementService settlements, MerchantService merchants,
-                           BnbProperties bnb) {
+                           BankProperties bank) {
         this.payments = payments;
         this.settlements = settlements;
         this.merchants = merchants;
-        this.bnb = bnb;
+        this.bank = bank;
     }
 
-    public record SystemInfo(BnbEnvironment bnbEnvironment, boolean simulator, BigDecimal defaultCommissionPercent) {
+    public record SystemInfo(BankEnvironment bankEnvironment, boolean simulator, BigDecimal defaultCommissionPercent) {
     }
 
     @GetMapping("/system")
     public SystemInfo system() {
-        return new SystemInfo(bnb.environment(), bnb.environment() == BnbEnvironment.SIMULATOR,
+        return new SystemInfo(bank.environment(), bank.environment() == BankEnvironment.SIMULATOR,
                 merchants.defaultCommissionPercent());
     }
 
@@ -85,7 +85,7 @@ public class PanelController {
     public PaymentResponse create(@Valid @RequestBody CreateQrPaymentRequest req) {
         String merchantId = Actor.current().requireMerchant(req.merchantId());
         return PaymentResponse.of(payments.createQrPayment(merchantId, new PaymentService.CreateQrPayment(
-                req.externalReference(), req.amount(), req.currency(), req.description(), req.expiresInMinutes(), "BNB")), true);
+                req.externalReference(), req.amount(), req.currency(), req.description(), req.expiresInMinutes(), null)), true);
     }
 
     @GetMapping("/payments/{id}")

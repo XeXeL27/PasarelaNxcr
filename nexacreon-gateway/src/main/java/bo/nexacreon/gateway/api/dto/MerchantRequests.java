@@ -80,8 +80,8 @@ public final class MerchantRequests {
     public record Create(@Valid @NotNull Profile profile, @Valid Bank bankAccount) {
     }
 
-    public record BnbCredentials(
-            @NotBlank(message = "Ingrese el accountId del BNB") @Size(max = 100)
+    public record BankCredentials(
+            @NotBlank(message = "Ingrese el accountId del banco") @Size(max = 100)
             @Pattern(regexp = Patterns.NO_SPACES, message = "Sin espacios") String accountId,
             @Size(max = 200) String authorizationId,
             @NotBlank @Pattern(regexp = "1|2", message = "Cuenta destino 1 o 2") String destinationAccountId) {

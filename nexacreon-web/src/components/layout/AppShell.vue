@@ -16,6 +16,7 @@ import { useSession, IDLE_LIMIT_MS, IDLE_WARNING_MS } from '@/stores/session'
 import { useSystem } from '@/stores/system'
 import { dialog } from '@/composables/useDialog'
 import { api } from '@/lib/api'
+import { bankEnvironmentBadges, label } from '@/lib/labels'
 import type { Settlement } from '@/lib/types'
 
 const session = useSession()
@@ -42,7 +43,7 @@ const groups = computed<Group[]>(() => {
   if (session.isAdmin) {
     g.push({ key: 'admin', label: 'Administracion', items: [{ to: '/comercios', label: 'Comercios', icon: Store }] })
     if (system.info?.simulator) {
-      g.push({ key: 'pruebas', label: 'Pruebas', items: [{ to: '/simulador', label: 'Simulador BNB', icon: FlaskConical }] })
+      g.push({ key: 'pruebas', label: 'Pruebas', items: [{ to: '/simulador', label: 'Simulador de cobros', icon: FlaskConical }] })
     }
   }
   g.push({ key: 'cuenta', label: 'Cuenta', items: [{ to: '/cuenta', label: session.isAdmin ? 'Mi cuenta' : 'Mi comercio', icon: CircleUserRound }] })
@@ -196,7 +197,7 @@ const roleTone = computed(() => (session.isAdmin ? 'morada' : 'azul'))
         <Transition name="fundido">
           <div v-if="showLabels" class="marca-texto">
             <strong>NEXACREON</strong>
-            <span>Pasarela de pagos QR</span>
+            <span>Pasarela de cobros QR</span>
           </div>
         </Transition>
       </div>
@@ -242,8 +243,8 @@ const roleTone = computed(() => (session.isAdmin ? 'morada' : 'azul'))
           <component :is="wide ? (compact ? PanelLeftOpen : PanelLeftClose) : Menu" :size="20" />
         </button>
         <h1 class="barra-titulo">{{ title }}</h1>
-        <NxBadge v-if="system.info && system.info.bnbEnvironment !== 'PROD'" class="ambiente" tone="ambar"
-          :text="system.info.bnbEnvironment === 'SIMULATOR' ? 'SIMULADOR' : 'PRUEBAS BNB'" />
+        <NxBadge v-if="system.info && system.info.bankEnvironment !== 'PROD'" class="ambiente" tone="ambar"
+          :text="label(bankEnvironmentBadges, system.info.bankEnvironment)" />
         <NxBadge class="rol" :tone="roleTone" :text="session.isAdmin ? 'ADMIN' : 'COMERCIO'" />
         <NxButton :icon="LogOut" size="chico" tone="neutro" @click="logout">Salir</NxButton>
       </header>

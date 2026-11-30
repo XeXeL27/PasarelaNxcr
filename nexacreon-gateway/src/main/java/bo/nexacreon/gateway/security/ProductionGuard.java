@@ -5,10 +5,13 @@ import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import bo.nexacreon.gateway.provider.bnb.BnbEnvironment;
-import bo.nexacreon.gateway.provider.bnb.BnbProperties;
+import bo.nexacreon.gateway.provider.bank.BankEnvironment;
+import bo.nexacreon.gateway.provider.bank.BankProperties;
+import bo.nexacreon.gateway.simulator.SimBank;
 
 /**
  * Revisa la configuracion al arrancar y NO deja levantar la pasarela contra el banco real
@@ -16,10 +19,15 @@ import bo.nexacreon.gateway.provider.bnb.BnbProperties;
  *
  *   - nexacreon.security.secret vacio, de ejemplo o corto: con la clave de desarrollo (que esta en el
  *     codigo) cualquiera podria fabricarse una sesion de administrador y descifrar las credenciales
- *     BNB de los comercios. Se exigen al menos 32 caracteres.
+ *     del banco de los comercios. Se exigen al menos 32 caracteres.
+ *   - TEST o PROD sin URL del banco (BANK_BASE_URL): los ambientes no traen URL propia.
  *   - PROD sin HTTPS hacia el banco: las credenciales viajarian en texto plano.
+ *   - PROD con las credenciales publicas del simulador o sin credenciales de Nexacreon (en TEST solo se
+ *     avisa: un comercio que cobra siempre en su propia cuenta puede no necesitarlas).
+ *   - El simulador de cobros activo junto con el banco real: tendria un banco falso con rutas
+ *     publicas (/sim/bank) en un despliegue de verdad.
  *
- * Lo que no se puede exigir (porque depende de como el BNB autentique su webhook) solo se avisa.
+ * Lo que no se puede exigir (porque depende de como el banco autentique su webhook) solo se avisa.
  * En SIMULATOR solo se avisa, para poder probar sin configurar nada.
  */
 @Component
@@ -28,11 +36,24 @@ public class ProductionGuard {
     private static final Logger log = LoggerFactory.getLogger(ProductionGuard.class);
 
     static final int MIN_SECRET_LENGTH = 32;
+    /** Credenciales publicas del simulador (estan en el repositorio): no sirven con un banco real. */
+    private static final String SIMULATOR_ACCOUNT_ID = "nexacreon-sim-account";
+    private static final String SIMULATOR_AUTHORIZATION_ID = "nexacreon-sim-secret";
     private static final Set<String> PLACEHOLDERS = Set.of("cambiar", "changeme", "secret", "secreto");
 
-    public ProductionGuard(SecurityProperties security, BnbProperties bnb) {
-        BnbEnvironment env = bnb.environment();
-        boolean realBank = env != BnbEnvironment.SIMULATOR;
+    @Autowired
+    public ProductionGuard(SecurityProperties security, BankProperties bank, ObjectProvider<SimBank> simulator) {
+        this(security, bank, simulator.getIfAvailable() != null);
+    }
+
+    /** Para tests: indica directamente si el simulador de cobros esta activo. */
+    ProductionGuard(SecurityProperties security, BankProperties bank, boolean simulatorActive) {
+        BankEnvironment env = bank.environment();
+        boolean realBank = env.isRealBank();
+        if (realBank && simulatorActive) {
+            throw new IllegalStateException(
+                    "Arranque bloqueado: el simulador de cobros esta activo en ambiente " + env);
+        }
         String secret = security.secret() == null ? "" : security.secret().trim();
 
         String secretProblem = null;
@@ -52,18 +73,37 @@ public class ProductionGuard {
             log.warn("{} (se tolera solo con el simulador)", msg);
         }
 
-        String url = bnb.resolvedBaseUrl();
+        String url = bank.resolvedBaseUrl();
+        if (realBank && url.isEmpty()) {
+            throw new IllegalStateException("Arranque bloqueado: falta BANK_BASE_URL para el ambiente " + env);
+        }
         if (realBank && !url.toLowerCase(Locale.ROOT).startsWith("https://")) {
-            if (env == BnbEnvironment.PROD) {
-                throw new IllegalStateException("Arranque bloqueado: la URL del BNB en PROD debe ser HTTPS (" + url + ")");
+            if (env == BankEnvironment.PROD) {
+                throw new IllegalStateException("Arranque bloqueado: la URL del banco en PROD debe ser HTTPS (" + url + ")");
             }
-            log.warn("La URL del BNB de {} no usa HTTPS ({}): las credenciales viajan sin cifrar. "
-                    + "Confirmar con el banco si tiene una URL https y definir BNB_BASE_URL.", env, url);
+            log.warn("La URL del banco de {} no usa HTTPS ({}): las credenciales viajan sin cifrar. "
+                    + "Confirmar con el banco si tiene una URL https y definir BANK_BASE_URL.", env, url);
         }
 
-        if (realBank && (bnb.webhookSecret() == null || bnb.webhookSecret().isBlank())) {
-            log.warn("BNB_WEBHOOK_SECRET no esta definido: el webhook acepta avisos de cualquiera. No pueden marcar "
-                    + "pagos como pagados (siempre se confirma con el banco), pero conviene acordar con el BNB como "
+        if (realBank) {
+            String credentialsProblem = null;
+            if (!bank.hasCredentials()) {
+                credentialsProblem = "faltan las credenciales de Nexacreon en el banco (BANK_ACCOUNT_ID / BANK_AUTHORIZATION_ID)";
+            } else if (SIMULATOR_ACCOUNT_ID.equals(bank.accountId()) || SIMULATOR_AUTHORIZATION_ID.equals(bank.authorizationId())) {
+                credentialsProblem = "las credenciales del banco son las publicas del simulador";
+            }
+            if (credentialsProblem != null) {
+                if (env == BankEnvironment.PROD) {
+                    throw new IllegalStateException("Arranque bloqueado en ambiente PROD: " + credentialsProblem);
+                }
+                log.warn("Ambiente {}: {}. Solo sirve si todos los comercios cobran en su propia cuenta.", env,
+                        credentialsProblem);
+            }
+        }
+
+        if (realBank && (bank.webhookSecret() == null || bank.webhookSecret().isBlank())) {
+            log.warn("BANK_WEBHOOK_SECRET no esta definido: el webhook acepta avisos de cualquiera. No pueden marcar "
+                    + "pagos como pagados (siempre se confirma con el banco), pero conviene acordar con el banco como "
                     + "autentica sus avisos (secreto, firma o lista de IPs).");
         }
     }

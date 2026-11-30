@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Expediente del comercio: pestanas Datos / Cuenta bancaria / Cuenta BNB / Integracion / Accesos.
+// Expediente del comercio: pestanas Datos / Cuenta bancaria / Credenciales del banco / Integracion / Accesos.
 // Editar (azul) convierte la ficha de la pestana en formulario; Guardar cambios (verde) pide
 // confirmacion (naranja) y muestra el resultado (verde). Si hay cambios sin guardar, se pregunta
 // antes de cambiar de pestana o cerrar.
@@ -30,8 +30,8 @@ import { useFormErrors } from '@/composables/useForm'
 import { dialog } from '@/composables/useDialog'
 import { withLoading } from '@/composables/useLoading'
 import {
-  bankFrom, bankPayload, bankRules, bnbFrom, modeHelp, profileFrom, profilePayload, profileRules,
-  type BankForm, type BnbForm, type ProfileForm,
+  bankFrom, bankPayload, bankRules, bankCredentialsFrom, modeHelp, profileFrom, profilePayload, profileRules,
+  type BankForm, type BankCredentialsForm, type ProfileForm,
 } from './merchantForm'
 
 const props = defineProps<{ open: boolean; merchantId: string | null }>()
@@ -40,7 +40,7 @@ const emit = defineEmits<{ close: []; changed: [] }>()
 const router = useRouter()
 const { errors, serverError, reset, fromApi } = useFormErrors()
 
-type Tab = 'datos' | 'banco' | 'bnb' | 'integracion' | 'accesos'
+type Tab = 'datos' | 'banco' | 'credenciales' | 'integracion' | 'accesos'
 const merchant = ref<Merchant | null>(null)
 const users = ref<AppUser[]>([])
 const tab = ref<Tab>('datos')
@@ -50,7 +50,7 @@ const loadError = ref<string | null>(null)
 
 const profile = reactive<ProfileForm>(profileFrom(null))
 const bank = reactive<BankForm>(bankFrom(null))
-const bnb = reactive<BnbForm>(bnbFrom(null))
+const credentials = reactive<BankCredentialsForm>(bankCredentialsFrom(null))
 let snapshot = ''
 
 const destinationOptions: Option[] = [
@@ -92,7 +92,7 @@ const inactive = computed(() => m.value?.status === 'INACTIVE')
 
 // ---- edicion
 function currentForm() {
-  return editing.value === 'datos' ? profile : editing.value === 'banco' ? bank : bnb
+  return editing.value === 'datos' ? profile : editing.value === 'banco' ? bank : credentials
 }
 
 const dirty = computed(() => !!editing.value && JSON.stringify(currentForm()) !== snapshot)
@@ -102,7 +102,7 @@ function startEdit() {
   reset()
   if (tab.value === 'datos') Object.assign(profile, profileFrom(m.value))
   if (tab.value === 'banco') Object.assign(bank, bankFrom(m.value.bankAccount))
-  if (tab.value === 'bnb') Object.assign(bnb, bnbFrom(m.value))
+  if (tab.value === 'credenciales') Object.assign(credentials, bankCredentialsFrom(m.value))
   editing.value = tab.value
   snapshot = JSON.stringify(currentForm())
 }
@@ -135,10 +135,10 @@ async function beforeClose() {
 function validateCurrent() {
   if (editing.value === 'datos') return validate(profile, profileRules)
   if (editing.value === 'banco') return validate(bank, bankRules)
-  const authRequired = !m.value?.bnb.configured
-  const e = validate(bnb, {
-    accountId: [v.required('Ingrese el accountId del BNB'), v.max(100), (x: string) => (/\s/.test(x) ? 'Sin espacios' : null)],
-    authorizationId: authRequired ? [v.required('Ingrese la clave de autorizacion del BNB'), v.max(200)] : [v.max(200)],
+  const authRequired = !m.value?.bankCredentials.configured
+  const e = validate(credentials, {
+    accountId: [v.required('Ingrese el accountId del banco'), v.max(100), (x: string) => (/\s/.test(x) ? 'Sin espacios' : null)],
+    authorizationId: authRequired ? [v.required('Ingrese la clave de autorizacion del banco'), v.max(200)] : [v.max(200)],
     destinationAccountId: [v.required('Elija la cuenta destino')],
   })
   return e
@@ -156,7 +156,7 @@ async function save() {
     editing.value = null
     return
   }
-  const what = { datos: 'los datos', banco: 'la cuenta bancaria', bnb: 'las credenciales BNB' }[editing.value as 'datos' | 'banco' | 'bnb']
+  const what = { datos: 'los datos', banco: 'la cuenta bancaria', credenciales: 'las credenciales del banco' }[editing.value as 'datos' | 'banco' | 'credenciales']
   const ok = await dialog.confirm({ title: 'Guardar cambios', message: `Se actualizaran ${what} de ${m.value.tradeName}.`, confirmText: 'Guardar', tone: 'naranja' })
   if (!ok) return
 
@@ -166,10 +166,10 @@ async function save() {
     if (editing.value === 'datos') merchant.value = await api.put<Merchant>(base, profilePayload(profile))
     else if (editing.value === 'banco') merchant.value = await api.put<Merchant>(`${base}/bank-account`, bankPayload(bank))
     else
-      merchant.value = await api.put<Merchant>(`${base}/bnb-credentials`, {
-        accountId: bnb.accountId.trim(),
-        authorizationId: bnb.authorizationId.trim() || null,
-        destinationAccountId: bnb.destinationAccountId,
+      merchant.value = await api.put<Merchant>(`${base}/bank-credentials`, {
+        accountId: credentials.accountId.trim(),
+        authorizationId: credentials.authorizationId.trim() || null,
+        destinationAccountId: credentials.destinationAccountId,
       })
     editing.value = null
     emit('changed')
@@ -259,7 +259,7 @@ const userColumns: Column<AppUser>[] = [
 const tabs = computed(() => [
   { key: 'datos', label: 'Datos', icon: Store },
   { key: 'banco', label: 'Cuenta bancaria', icon: Landmark, dot: m.value?.settlementMode === 'COLLECTED' && !m.value.bankAccount },
-  { key: 'bnb', label: 'Cuenta BNB', icon: QrCode, dot: m.value?.settlementMode === 'DIRECT' && !m.value.bnb.configured },
+  { key: 'credenciales', label: 'Credenciales del banco', icon: QrCode, dot: m.value?.settlementMode === 'DIRECT' && !m.value.bankCredentials.configured },
   { key: 'integracion', label: 'Integracion', icon: Plug },
   { key: 'accesos', label: 'Accesos', icon: Users, dot: !!m.value && !m.value.apiKey.configured && !users.value.length },
 ])
@@ -330,7 +330,7 @@ const subtitle = computed(() => {
         <NxAlert v-if="!m.bankAccount && editing !== 'banco'" :tone="m.settlementMode === 'COLLECTED' ? 'aviso' : 'info'" class="nota-arriba">
           {{ m.settlementMode === 'COLLECTED'
             ? 'Sin cuenta bancaria no se le puede liquidar lo cobrado. Toque Editar para cargarla.'
-            : 'Opcional: los cobros van directo a su cuenta BNB. Se usa como referencia para los cobros de comision.' }}
+            : 'Opcional: los cobros van directo a su cuenta del banco. Se usa como referencia para los cobros de comision.' }}
         </NxAlert>
         <NxFicha v-if="m.bankAccount || editing === 'banco'" :editing="editing === 'banco'">
           <template v-if="editing === 'banco'">
@@ -352,27 +352,27 @@ const subtitle = computed(() => {
         </NxFicha>
       </section>
 
-      <!-- CUENTA BNB -->
-      <section v-show="tab === 'bnb'" class="pestana">
-        <NxAlert :tone="m.settlementMode === 'DIRECT' && !m.bnb.configured ? 'aviso' : 'info'" class="nota-arriba">
+      <!-- CREDENCIALES DEL BANCO -->
+      <section v-show="tab === 'credenciales'" class="pestana">
+        <NxAlert :tone="m.settlementMode === 'DIRECT' && !m.bankCredentials.configured ? 'aviso' : 'info'" class="nota-arriba">
           {{ m.settlementMode === 'DIRECT'
-            ? (m.bnb.configured
-              ? 'Los QR de este comercio se generan con estas credenciales y el BNB le deposita directo.'
+            ? (m.bankCredentials.configured
+              ? 'Los QR de este comercio se generan con estas credenciales y el banco le deposita directo.'
               : 'Este comercio cobra en su propia cuenta: sin estas credenciales no puede generar QR.')
             : 'Este comercio recauda por Nexacreon: estas credenciales se guardan pero no se usan mientras no cambie a cuenta directa.' }}
         </NxAlert>
-        <NxFicha :editing="editing === 'bnb'">
-          <template v-if="editing === 'bnb'">
-            <NxFichaField v-model="bnb.accountId" label="accountId del BNB" :filter="filters.noSpaces" :maxlength="100" :error="errors.accountId" />
-            <NxFichaField v-model="bnb.authorizationId" label="Clave de autorizacion" type="password" :maxlength="200" :error="errors.authorizationId"
-              :placeholder="m.bnb.configured ? 'Dejar vacio para no cambiarla' : ''" :help="m.bnb.configured ? 'Se guarda cifrada. Vacio = se conserva la actual.' : 'Se guarda cifrada.'" />
-            <NxFichaField v-model="bnb.destinationAccountId" label="Cuenta destino" type="select" :options="destinationOptions" :error="errors.destinationAccountId" />
+        <NxFicha :editing="editing === 'credenciales'">
+          <template v-if="editing === 'credenciales'">
+            <NxFichaField v-model="credentials.accountId" label="accountId del banco" :filter="filters.noSpaces" :maxlength="100" :error="errors.accountId" />
+            <NxFichaField v-model="credentials.authorizationId" label="Clave de autorizacion" type="password" :maxlength="200" :error="errors.authorizationId"
+              :placeholder="m.bankCredentials.configured ? 'Dejar vacio para no cambiarla' : ''" :help="m.bankCredentials.configured ? 'Se guarda cifrada. Vacio = se conserva la actual.' : 'Se guarda cifrada.'" />
+            <NxFichaField v-model="credentials.destinationAccountId" label="Cuenta destino" type="select" :options="destinationOptions" :error="errors.destinationAccountId" />
           </template>
           <template v-else>
-            <NxFichaField label="Estado" :display="m.bnb.configured ? 'CONFIGURADA' : 'SIN CONFIGURAR'" />
-            <NxFichaField label="accountId del BNB" :model-value="m.bnb.accountId" />
-            <NxFichaField label="Cuenta destino" :model-value="m.bnb.destinationAccountId" :options="destinationOptions" />
-            <NxFichaField label="Clave de autorizacion" :display="m.bnb.configured ? '•••••••• (cifrada)' : ''" />
+            <NxFichaField label="Estado" :display="m.bankCredentials.configured ? 'CONFIGURADA' : 'SIN CONFIGURAR'" />
+            <NxFichaField label="accountId del banco" :model-value="m.bankCredentials.accountId" />
+            <NxFichaField label="Cuenta destino" :model-value="m.bankCredentials.destinationAccountId" :options="destinationOptions" />
+            <NxFichaField label="Clave de autorizacion" :display="m.bankCredentials.configured ? '•••••••• (cifrada)' : ''" />
           </template>
         </NxFicha>
       </section>

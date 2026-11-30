@@ -15,7 +15,7 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.stereotype.Component;
 
 /**
- * Cifra secretos que hay que poder leer despues (credenciales BNB de los comercios).
+ * Cifra secretos que hay que poder leer despues (credenciales del banco de los comercios).
  * AES-256-GCM; la clave sale de nexacreon.security.secret. Formato guardado: "v1:" + Base64(iv | cifrado).
  */
 @Component

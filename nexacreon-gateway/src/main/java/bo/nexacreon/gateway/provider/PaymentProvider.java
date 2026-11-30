@@ -2,7 +2,7 @@ package bo.nexacreon.gateway.provider;
 
 /**
  * Contrato comun para cualquier banco o procesador que Nexacreon integre
- * (BNB, BCP, Red Enlace, ...). El resto del sistema solo conoce esta interfaz,
+ * (cada banco o procesador, ej. BCP, Red Enlace, ...). El resto del sistema solo conoce esta interfaz,
  * asi agregar un banco nuevo es escribir otra implementacion.
  *
  * En todos los metodos, credentials == null significa "con las credenciales de Nexacreon";
@@ -10,7 +10,10 @@ package bo.nexacreon.gateway.provider;
  */
 public interface PaymentProvider {
 
-    /** Codigo corto y estable del proveedor, se guarda en cada pago. Ej: "BNB". */
+    /**
+     * Codigo corto y estable del proveedor, se guarda en cada pago. Ej: "QR". Debe ser unico entre
+     * los proveedores; un banco nuevo usa otro codigo.
+     */
     String code();
 
     /** Genera un QR de cobro en el banco. */

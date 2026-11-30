@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Simulador BNB (solo admin, solo en ambiente SIMULATOR): ver los QR que "el banco" tiene
+// Simulador de cobros (solo admin, solo en ambiente SIMULATOR): ver los QR que "el banco" tiene
 // registrados y hacer lo que haria un cliente o el banco: pagar, vencer, reenviar la notificacion.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -17,7 +17,7 @@ import NxFichaField from '@/components/ui/NxFichaField.vue'
 import { api } from '@/lib/api'
 import type { Column } from '@/lib/columns'
 import { filters as fieldFilters } from '@/lib/rules'
-import { find, label, simStatus, webhookEvents } from '@/lib/labels'
+import { bankEnvironments, find, label, simStatus, webhookEvents } from '@/lib/labels'
 import { fmtDate, fmtDateTime, fmtMoney } from '@/lib/format'
 import { exportCsv, exportExcel, exportPdf } from '@/lib/exporter'
 import type { SimMerchantHook, SimQr } from '@/lib/types'
@@ -173,7 +173,7 @@ async function doExport(kind: 'excel' | 'csv' | 'pdf') {
   try {
     if (kind === 'excel') await exportExcel('QR del simulador', columns, result.value)
     else if (kind === 'csv') exportCsv('QR del simulador', columns, result.value)
-    else await exportPdf('QR del simulador', columns, result.value, 'Simulador BNB')
+    else await exportPdf('QR del simulador', columns, result.value, 'Simulador de cobros')
   } finally {
     exporting.value = false
   }
@@ -182,16 +182,16 @@ async function doExport(kind: 'excel' | 'csv' | 'pdf') {
 
 <template>
   <div class="pantalla">
-    <NxPageHeader title="Simulador BNB" subtitle="Banco de prueba: pague, venza o reenvie la notificacion de los QR" :icon="Bot">
+    <NxPageHeader title="Simulador de cobros" subtitle="Banco de prueba: pague, venza o reenvie la notificacion de los QR" :icon="Bot">
       <NxButton tone="morado" :icon="RefreshCw" :loading="loading" loading-text="Actualizando..." @click="load()">Actualizar</NxButton>
       <NxButton tone="rojo" :icon="KeyRound" @click="revokeTokens">Revocar tokens</NxButton>
     </NxPageHeader>
 
     <NxAlert v-if="system.info && !system.info.simulator" tone="aviso" title="La pasarela no esta usando el simulador">
-      La pasarela apunta al BNB real ({{ system.info.bnbEnvironment }}). Lo que haga aqui no afecta a sus cobros.
+      La pasarela apunta al banco real ({{ label(bankEnvironments, system.info.bankEnvironment) }}). Lo que haga aqui no afecta a sus cobros.
     </NxAlert>
     <NxAlert v-if="error" tone="error" title="El simulador no responde">
-      {{ error }}. Verifique que este corriendo en el puerto 8090 (mvn -pl bnb-simulator spring-boot:run).
+      {{ error }}. El simulador de cobros solo funciona con BANK_ENVIRONMENT=SIMULATOR; revise logs/pasarela.log.
     </NxAlert>
 
     <NxToolbar
@@ -218,7 +218,7 @@ async function doExport(kind: 'excel' | 'csv' | 'pdf') {
     <section class="avisos">
       <h2><BellRing :size="17" aria-hidden="true" /> Avisos recibidos por las tiendas de prueba</h2>
       <p class="explica">
-        Aqui llegan los avisos automaticos que la pasarela le envia al "sistema" de TIENDA 2 (cobra en su propia cuenta BNB,
+        Aqui llegan los avisos automaticos que la pasarela le envia al "sistema" de TIENDA 2 (cobra en su propia cuenta del banco,
         con QR de 30 minutos). Pague o deje vencer un cobro de TIENDA 2 y el aviso aparece en unos segundos.
       </p>
       <NxTable :columns="hookColumns" :rows="hooks" :row-key="(r) => `${r.delivery}-${r.receivedAt}`"

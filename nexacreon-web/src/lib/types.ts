@@ -25,7 +25,7 @@ export interface SessionResponse {
 }
 
 export interface SystemInfo {
-  bnbEnvironment: 'SIMULATOR' | 'TEST' | 'PROD'
+  bankEnvironment: 'SIMULATOR' | 'TEST' | 'PROD'
   simulator: boolean
   defaultCommissionPercent: number
 }
@@ -88,7 +88,7 @@ export interface Merchant {
   commissionPercent: number
   settlementMode: SettlementMode
   bankAccount: BankAccount | null
-  bnb: { configured: boolean; accountId: string | null; destinationAccountId: string | null }
+  bankCredentials: { configured: boolean; accountId: string | null; destinationAccountId: string | null }
   apiKey: { configured: boolean; prefix: string | null; createdAt: string | null }
   /** Minutos que dura un QR antes de anularse solo (maximo 1440 = un dia). */
   qrLifetimeMinutes: number
@@ -194,7 +194,7 @@ export interface Settlement {
   payments: Payment[] | null
 }
 
-/** QR del simulador BNB (/sim/qr). */
+/** QR del simulador de cobros (/sim/qr). */
 export interface SimQr {
   id: number
   accountId: string

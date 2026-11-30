@@ -12,4 +12,6 @@ public interface MerchantRepository extends JpaRepository<Merchant, String> {
     Optional<Merchant> findByTaxId(String taxId);
 
     List<Merchant> findByStatusNotOrderByTradeNameAsc(MerchantStatus status);
+
+    List<Merchant> findByWebhookUrlStartingWith(String prefix);
 }

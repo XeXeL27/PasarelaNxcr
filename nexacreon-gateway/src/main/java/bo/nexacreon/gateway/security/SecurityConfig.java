@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -21,13 +22,15 @@ import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import bo.nexacreon.gateway.merchant.MerchantRepository;
 
 /**
- * Rutas:
+ * Cadena principal (@Order(2); la del banco simulado va antes, con @Order(1)). Rutas:
  *   /webhooks/**      publico (el webhook valida su propio secreto)
  *   /api/auth/login   publico
  *   /api/v1/**        tiendas, con X-Api-Key
  *   /api/panel/**     panel, cualquier usuario con sesion (cada comercio ve solo lo suyo)
  *   /api/admin/**     panel, solo ADMIN
- *   /sim/qr/{id}/pay  simulador (solo en SIMULATOR): pagar un QR, cualquier usuario con sesion
+ *   /sim/bank/**      banco simulado (solo en SIMULATOR): cadena propia, ver SimulatorSecurityConfig
+ *   POST /sim/merchant-hooks/*  receptor de avisos de prueba (solo en SIMULATOR): misma cadena propia
+ *   /sim/qr/{id}/pay  simulador (solo en SIMULATOR): pagar un QR, ADMIN o MERCHANT
  *   /sim/**           demas controles del simulador, solo ADMIN
  *   resto             el panel (archivos estaticos), publico
  *
@@ -52,6 +55,7 @@ public class SecurityConfig {
             "frame-ancestors 'none'");
 
     @Bean
+    @Order(2)
     SecurityFilterChain securityFilterChain(HttpSecurity http, MerchantRepository merchants, UserService users,
                                             JsonSecurityHandlers handlers, JwtDecoder jwtDecoder) throws Exception {
         JwtAuthenticationConverter jwtConverter = new JwtAuthenticationConverter();

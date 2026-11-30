@@ -114,7 +114,7 @@ public class PaymentService {
         ProviderCredentials credentials = destination == FundsDestination.MERCHANT
                 ? merchants.credentialsFor(merchant) : null;
 
-        PaymentProvider provider = provider(cmd.provider() == null ? "BNB" : cmd.provider());
+        PaymentProvider provider = provider(cmd.provider());
         BigDecimal amount = cmd.amount().setScale(2, RoundingMode.HALF_UP);
         String currency = cmd.currency() == null ? "BOB" : cmd.currency().toUpperCase();
         Instant now = Instant.now(clock);
@@ -371,7 +371,14 @@ public class PaymentService {
         }
     }
 
+    /** Sin codigo (null) se usa el unico proveedor configurado; con varios hay que indicar cual. */
     private PaymentProvider provider(String code) {
+        if (code == null) {
+            if (providers.size() == 1) {
+                return providers.get(0);
+            }
+            throw new ProviderException("", 0, "Hay varios proveedores: indique cual");
+        }
         return providers.stream()
                 .filter(p -> code.equalsIgnoreCase(p.code()))
                 .findFirst()

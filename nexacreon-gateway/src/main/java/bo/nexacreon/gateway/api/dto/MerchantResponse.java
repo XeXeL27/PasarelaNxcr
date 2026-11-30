@@ -10,7 +10,7 @@ import bo.nexacreon.gateway.merchant.Merchant;
 import bo.nexacreon.gateway.merchant.MerchantStatus;
 import bo.nexacreon.gateway.merchant.SettlementMode;
 
-/** Ficha del comercio. Nunca incluye la clave del BNB ni la API key completa. */
+/** Ficha del comercio. Nunca incluye la clave del banco ni la API key completa. */
 public record MerchantResponse(
         String id,
         String tradeName,
@@ -23,7 +23,7 @@ public record MerchantResponse(
         BigDecimal commissionPercent,
         SettlementMode settlementMode,
         Bank bankAccount,
-        Bnb bnb,
+        BankCredentials bankCredentials,
         ApiKey apiKey,
         int qrLifetimeMinutes,
         Webhook webhook,
@@ -34,7 +34,7 @@ public record MerchantResponse(
                        String holderDocument, String currency) {
     }
 
-    public record Bnb(boolean configured, String accountId, String destinationAccountId) {
+    public record BankCredentials(boolean configured, String accountId, String destinationAccountId) {
     }
 
     public record ApiKey(boolean configured, String prefix, Instant createdAt) {
@@ -52,7 +52,7 @@ public record MerchantResponse(
                 m.getSettlementMode(),
                 b == null ? null : new Bank(b.getBankName(), b.getAccountType(), b.getAccountNumber(), b.getHolderName(),
                         b.getHolderDocument(), b.getCurrency()),
-                new Bnb(m.hasBnbCredentials(), m.getBnbAccountId(), m.getBnbDestinationAccountId()),
+                new BankCredentials(m.hasProviderCredentials(), m.getProviderAccountId(), m.getProviderDestinationAccountId()),
                 new ApiKey(m.getApiKeyPrefix() != null, m.getApiKeyPrefix(), m.getApiKeyCreatedAt()),
                 m.getQrLifetimeMinutes(),
                 new Webhook(m.getWebhookUrl(), m.hasWebhookSecret(), m.getWebhookSecretCreatedAt()),

@@ -10,3 +10,10 @@ nexacreon.security.secret=CAMBIAR
 # Administrador inicial (solo se usa si todavia no existe ningun administrador).
 nexacreon.admin.username=admin
 nexacreon.admin.password=CAMBIAR
+
+# Ambiente del banco: SIMULATOR (simulador de cobros integrado), TEST o PROD. Con TEST o PROD hace
+# falta ademas nexacreon.bank.base-url (o BANK_BASE_URL). BANK_ENVIRONMENT, si existe, manda.
+nexacreon.bank.environment=${BANK_ENVIRONMENT:SIMULATOR}
+# Credenciales de Nexacreon en el banco (solo con TEST o PROD; con el simulador no hacen falta).
+# nexacreon.bank.account-id=CAMBIAR
+# nexacreon.bank.authorization-id=CAMBIAR

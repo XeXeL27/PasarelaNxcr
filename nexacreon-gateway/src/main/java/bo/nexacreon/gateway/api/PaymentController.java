@@ -41,7 +41,7 @@ public class PaymentController {
     @ResponseStatus(HttpStatus.CREATED)
     public PaymentResponse createQr(@Valid @RequestBody CreateQrPaymentRequest req) {
         Payment p = service.createQrPayment(Actor.current().merchantId(), new PaymentService.CreateQrPayment(
-                req.externalReference(), req.amount(), req.currency(), req.description(), req.expiresInMinutes(), "BNB"));
+                req.externalReference(), req.amount(), req.currency(), req.description(), req.expiresInMinutes(), null));
         return PaymentResponse.of(p, true);
     }
 

@@ -68,7 +68,7 @@ public class Payment {
     @Column(name = "voucher_id", length = 100)
     private String voucherId;
 
-    /** Fecha de vencimiento que se le paso al banco (el BNB solo acepta fecha, sin hora). */
+    /** Fecha de vencimiento que se le paso al banco (el banco solo acepta fecha, sin hora). */
     @Column(name = "expires_on")
     private LocalDate expiresOn;
 

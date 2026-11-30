@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Nexacreon: levanta el panel y la API en UN solo puerto (por defecto http://localhost:8080).
-# Con BNB_ENVIRONMENT=SIMULATOR (el defecto) levanta tambien el banco de prueba, interno en 8090.
+# Con BANK_ENVIRONMENT=SIMULATOR (el defecto) el simulador de cobros corre dentro de la pasarela, en el mismo puerto.
 # Todo corre mientras este script este abierto: Ctrl+C (o cerrar la terminal) apaga todo.
 #
 #   ./iniciar.sh                  compila lo que cambio y levanta
@@ -8,25 +8,23 @@
 #   ./iniciar.sh --solo-errores   en los registros en vivo muestra solo advertencias y errores
 #   ./iniciar.sh --ayuda
 #
-# Una vez listo, muestra en vivo los registros de la pasarela y del simulador con formato tipo
-# Spring Boot. Los archivos completos quedan en logs/.
+# Una vez listo, muestra en vivo los registros de la pasarela (los del simulador llevan la etiqueta
+# "simulador") con formato tipo Spring Boot. El archivo completo queda en logs/pasarela.log.
 #
 # Variables opcionales:
 #   PUERTO=9090 ./iniciar.sh                    otro puerto para el panel y la API
 #   PERFIL=postgres ./iniciar.sh                otro perfil de Spring (defecto: local)
-#   BNB_ENVIRONMENT=TEST ./iniciar.sh           BNB real de pruebas: no levanta el simulador
+#   BANK_ENVIRONMENT=TEST BANK_BASE_URL=https://... ./iniciar.sh   banco real de pruebas: sin simulador
 
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WEB="$RAIZ/nexacreon-web"
 PASARELA="$RAIZ/nexacreon-gateway"
-SIMULADOR="$RAIZ/bnb-simulator"
 LOGS="$RAIZ/logs"
 PUERTO="${PUERTO:-8080}"
-PUERTO_SIM=8090
 PERFIL="${PERFIL:-local}"
-export BNB_ENVIRONMENT="${BNB_ENVIRONMENT:-SIMULATOR}"
+export BANK_ENVIRONMENT="${BANK_ENVIRONMENT:-SIMULATOR}"
 COMPILAR=1
 SOLO_ERRORES=0
 
@@ -46,7 +44,7 @@ for arg in "$@"; do
   case "$arg" in
     --sin-compilar) COMPILAR=0 ;;
     --solo-errores) SOLO_ERRORES=1 ;;
-    -h|--ayuda|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--ayuda|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) falla "Opcion desconocida: $arg (use --ayuda)" ;;
   esac
 done
@@ -57,6 +55,14 @@ command -v mvn  >/dev/null || falla "Falta Maven (mvn)."
 command -v node >/dev/null || falla "Falta Node.js 20 o superior (node)."
 command -v npm  >/dev/null || falla "Falta npm."
 command -v curl >/dev/null || falla "Falta curl."
+
+case "$BANK_ENVIRONMENT" in
+  SIMULATOR|TEST|PROD) ;;
+  *) falla "BANK_ENVIRONMENT=$BANK_ENVIRONMENT no es valido: use SIMULATOR, TEST o PROD." ;;
+esac
+if [[ "$BANK_ENVIRONMENT" != "SIMULATOR" && -z "${BANK_BASE_URL:-}" ]]; then
+  falla "Con BANK_ENVIRONMENT=$BANK_ENVIRONMENT hace falta BANK_BASE_URL (la URL que entrega el banco). Ej.: BANK_BASE_URL=https://... ./iniciar.sh"
+fi
 
 JAVA_VER="$(java -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1)"
 [[ "${JAVA_VER:-0}" -ge 21 ]] || falla "Se necesita Java 21 o superior (hay ${JAVA_VER:-desconocido})."
@@ -72,11 +78,9 @@ fi
 
 puerto_ocupado() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 puerto_ocupado "$PUERTO" && falla "El puerto $PUERTO ya esta en uso (otra instancia de Nexacreon?). Use PUERTO=otro ./iniciar.sh"
-if [[ "$BNB_ENVIRONMENT" == "SIMULATOR" ]] && puerto_ocupado "$PUERTO_SIM"; then
-  falla "El puerto $PUERTO_SIM del simulador ya esta en uso."
-fi
 
 mkdir -p "$LOGS"
+rm -f "$LOGS/simulador.log"   # el simulador ya no es un proceso aparte: sus registros van en pasarela.log
 
 # ---------------------------------------------------------------- compilar
 if [[ "$COMPILAR" == 1 ]]; then
@@ -95,28 +99,39 @@ if [[ "$COMPILAR" == 1 ]]; then
     printf '%s  panel sin cambios%s\n' "$TENUE" "$FIN"
   fi
 
-  paso "Compilando la pasarela y el simulador..."
+  paso "Compilando la pasarela..."
   rm -rf "$PASARELA/target/classes/static"   # que no queden en el jar archivos de compilaciones viejas del panel
   (cd "$RAIZ" && mvn -q -DskipTests package) >"$LOGS/compilacion.log" 2>&1 \
     || { tail -n 40 "$LOGS/compilacion.log"; falla "La pasarela no compila (detalle en logs/compilacion.log)."; }
 fi
 
 JAR_PASARELA="$(ls "$PASARELA"/target/nexacreon-gateway-*.jar 2>/dev/null | grep -v '\.original$' | head -1 || true)"
-JAR_SIM="$(ls "$SIMULADOR"/target/bnb-simulator-*.jar 2>/dev/null | grep -v '\.original$' | head -1 || true)"
 [[ -n "$JAR_PASARELA" ]] || falla "No esta compilada la pasarela: ejecute ./iniciar.sh sin --sin-compilar."
 if command -v unzip >/dev/null && ! unzip -l "$JAR_PASARELA" 2>/dev/null | grep "BOOT-INF/classes/static/index.html" >/dev/null; then
   aviso "El jar no trae el panel: ejecute ./iniciar.sh sin --sin-compilar."
 fi
+if command -v unzip >/dev/null; then
+  CLASES_JAR="$(unzip -l "$JAR_PASARELA" 2>/dev/null || true)"
+  # Un jar compilado antes de los cambios de nombres (conector en provider/bank) o del simulador integrado no sirve.
+  if ! grep "bo/nexacreon/gateway/provider/bank/BankQrProvider.class" <<<"$CLASES_JAR" >/dev/null; then
+    falla "El jar es de una version anterior: ejecute ./iniciar.sh sin --sin-compilar."
+  fi
+  if [[ "$BANK_ENVIRONMENT" == "SIMULATOR" ]] && ! grep "bo/nexacreon/gateway/simulator/SimBank.class" <<<"$CLASES_JAR" >/dev/null; then
+    falla "El jar es anterior al simulador integrado: ejecute ./iniciar.sh sin --sin-compilar."
+  fi
+fi
 
 # ---------------------------------------------------------------- registros en vivo
-# formatear <servicio> <log>: lee lineas de log de Spring Boot por la entrada y las muestra como la
-# consola de Spring (hora, nivel en color, servicio, hilo, clase, mensaje). En los errores muestra la
+# formatear <log>: lee lineas de log de Spring Boot por la entrada y las muestra como la
+# consola de Spring (hora, nivel en color, servicio, hilo, clase, mensaje). El servicio es "simulador"
+# (morado) si la clase es del paquete simulator o el mensaje empieza con "SIM:", y "pasarela" (azul)
+# en los demas casos. En los errores muestra la
 # excepcion, los "Caused by" y las lineas de nuestro codigo (bo.nexacreon); las de Spring/Java se
 # resumen en "... N lineas ocultas" (en el archivo quedan completas).
 formatear() {
   set +e
-  local servicio=$1 archivo=${2#"$RAIZ"/}
-  local linea="" resto="" texto="" visible=1 ocultas=0 primera=0 rc col_srv col_nivel
+  local archivo=${1#"$RAIZ"/}
+  local linea="" resto="" texto="" visible=1 ocultas=0 primera=0 rc col_srv col_nivel servicio
   local ultima_oculta="" pista=1
   local re_cabecera='^[0-9-]+T([0-9:.]+)[^ ]*[ ]+(ERROR|WARN|INFO|DEBUG|TRACE)[ ]+[0-9]+[ ]+---[ ]+(\[[^]]*\][ ]+)?\[[ ]*([^]]*)\][ ]+([^ ]+)[ ]+:[ ]?(.*)$'
   local re_marco='^[[:space:]]+at[[:space:]]'
@@ -124,7 +139,6 @@ formatear() {
   local re_omitidos='^[[:space:]]*\.\.\.[[:space:]]([0-9]+)[[:space:]]'
   local re_causa='^[[:space:]]*(Caused by:|Suppressed:)'
   local re_excepcion='^[a-z][a-zA-Z0-9_.$]*(Exception|Error|Throwable)(:|$)'
-  if [[ "$servicio" == simulador ]]; then col_srv="$MORADO$NEGRITA"; else col_srv="$AZUL$NEGRITA"; fi
 
   ocultar() { ocultas=$((ocultas + ${1:-1})); ultima_oculta="$texto"; }
 
@@ -145,6 +159,11 @@ formatear() {
       local hora=${BASH_REMATCH[1]} nivel=${BASH_REMATCH[2]} hilo=${BASH_REMATCH[4]}
       local clase=${BASH_REMATCH[5]} mensaje=${BASH_REMATCH[6]}
       primera=0; pista=1
+      if [[ $clase == *simulator* || $mensaje == SIM:* ]]; then
+        servicio=simulador; col_srv="$MORADO$NEGRITA"
+      else
+        servicio=pasarela; col_srv="$AZUL$NEGRITA"
+      fi
       if [[ $SOLO_ERRORES == 1 && $nivel != ERROR && $nivel != WARN ]]; then visible=0; return; fi
       visible=1
       case $nivel in
@@ -201,11 +220,11 @@ formatear() {
 VISTAS=()        # procesos que muestran los registros en vivo
 LOGS_ACTIVOS=()  # logs de los servicios levantados en esta sesion (para el resumen)
 
-# ver_en_vivo <servicio> <log> <pid>: sigue el log desde la linea actual hasta que el proceso termina.
+# ver_en_vivo <log> <pid>: sigue el log desde la linea actual hasta que el proceso termina.
 ver_en_vivo() {
   local desde
-  desde=$(( $(wc -l < "$2") + 1 ))
-  tail -n +"$desde" -F --pid="$3" "$2" 2>/dev/null | formatear "$1" "$2" &
+  desde=$(( $(wc -l < "$1") + 1 ))
+  tail -n +"$desde" -F --pid="$2" "$1" 2>/dev/null | formatear "$1" &
   VISTAS+=($!)
 }
 
@@ -243,40 +262,44 @@ apagar() {
 trap apagar EXIT
 trap 'exit 130' INT TERM HUP
 
-esperar() { # esperar <pid> <url> <nombre> <log> <servicio>
-  local pid=$1 url=$2 nombre=$3 log=$4 servicio=$5
+esperar() { # esperar <pid> <url> <nombre> <log>
+  local pid=$1 url=$2 nombre=$3 log=$4
   for _ in $(seq 1 120); do
-    kill -0 "$pid" 2>/dev/null || { tail -n 40 "$log" | formatear "$servicio" "$log"; falla "$nombre se detuvo al arrancar (detalle en ${log#"$RAIZ"/})."; }
+    kill -0 "$pid" 2>/dev/null || { tail -n 40 "$log" | formatear "$log"; falla "$nombre se detuvo al arrancar (detalle en ${log#"$RAIZ"/})."; }
     curl -s -o /dev/null --max-time 2 "$url" && return 0
     sleep 0.5
   done
-  tail -n 40 "$log" | formatear "$servicio" "$log"
+  tail -n 40 "$log" | formatear "$log"
   falla "$nombre no respondio en 60 segundos (detalle en ${log#"$RAIZ"/})."
 }
 
-if [[ "$BNB_ENVIRONMENT" == "SIMULATOR" ]]; then
-  [[ -n "$JAR_SIM" ]] || falla "No esta compilado el simulador: ejecute ./iniciar.sh sin --sin-compilar."
-  paso "Levantando el simulador BNB (interno, puerto $PUERTO_SIM)..."
-  java -jar "$JAR_SIM" --sim.webhook-url="http://localhost:$PUERTO/webhooks/bnb" >"$LOGS/simulador.log" 2>&1 &
-  PIDS+=($!); PID_SIM=$!
-  LOGS_ACTIVOS+=("$LOGS/simulador.log")
-  esperar "$PID_SIM" "http://localhost:$PUERTO_SIM/sim/qr" "El simulador" "$LOGS/simulador.log" simulador
+if [[ "$BANK_ENVIRONMENT" == "SIMULATOR" ]]; then
+  paso "Levantando la pasarela, el panel y el simulador de cobros (perfil $PERFIL, mismo puerto)..."
+else
+  paso "Levantando la pasarela y el panel (perfil $PERFIL, banco $BANK_ENVIRONMENT)..."
 fi
-
-paso "Levantando la pasarela y el panel (perfil $PERFIL, BNB $BNB_ENVIRONMENT)..."
-java -jar "$JAR_PASARELA" --spring.profiles.active="$PERFIL" --server.port="$PUERTO" >"$LOGS/pasarela.log" 2>&1 &
+# El jar NO trae application-local.properties (tiene credenciales): con el perfil local se pasa desde el
+# disco. Como ubicacion adicional gana sobre application.properties; si el archivo falta, se ignora.
+# --nexacreon.bank.environment va por linea de comandos para que BANK_ENVIRONMENT gane siempre sobre el archivo.
+ARGS_JAVA=(--spring.profiles.active="$PERFIL" --server.port="$PUERTO" --nexacreon.bank.environment="$BANK_ENVIRONMENT")
+if [[ "$PERFIL" == "local" ]]; then
+  ARGS_JAVA+=(--spring.config.additional-location="optional:file:$PASARELA/src/main/resources/application-local.properties")
+fi
+java -jar "$JAR_PASARELA" "${ARGS_JAVA[@]}" >"$LOGS/pasarela.log" 2>&1 &
 PIDS+=($!); PID_PASARELA=$!
 LOGS_ACTIVOS+=("$LOGS/pasarela.log")
-esperar "$PID_PASARELA" "http://localhost:$PUERTO/" "La pasarela" "$LOGS/pasarela.log" pasarela
+esperar "$PID_PASARELA" "http://localhost:$PUERTO/" "La pasarela" "$LOGS/pasarela.log"
 
 if [[ $SOLO_ERRORES == 1 ]]; then MODO="solo advertencias y errores"; else MODO="todo (--solo-errores para ver solo los problemas)"; fi
+
+if [[ "$BANK_ENVIRONMENT" == "SIMULATOR" ]]; then BANCO="Simulador de cobros (integrado)"; else BANCO="$BANK_ENVIRONMENT (${BANK_BASE_URL})"; fi
 
 cat <<EOF
 
 ${VERDE}${NEGRITA}Nexacreon esta listo${FIN}
   Panel y API:  ${NEGRITA}http://localhost:$PUERTO${FIN}
-  Banco:        BNB $BNB_ENVIRONMENT
-  Registros:    logs/pasarela.log$( [[ "$BNB_ENVIRONMENT" == "SIMULATOR" ]] && printf ', logs/simulador.log' )
+  Banco:        $BANCO
+  Registros:    logs/pasarela.log
   En pantalla:  $MODO
 
   ${TENUE}Ctrl+C para apagar todo.${FIN}
@@ -285,23 +308,22 @@ EOF
 
 # Registros en vivo (necesita "tail --pid", de GNU coreutils; sin el, solo quedan en logs/).
 if tail --pid=$$ -n 0 /dev/null 2>/dev/null; then
-  if [[ "$BNB_ENVIRONMENT" == "SIMULATOR" ]]; then
-    printf '%s─────────────────── registros en vivo: pasarela + simulador ───────────────────%s\n' "$TENUE" "$FIN"
-    ver_en_vivo simulador "$LOGS/simulador.log" "$PID_SIM"
+  if [[ "$BANK_ENVIRONMENT" == "SIMULATOR" ]]; then
+    printf '%s──────────── registros en vivo: pasarela (con simulador integrado) ────────────%s\n' "$TENUE" "$FIN"
   else
     printf '%s─────────────────────────── registros en vivo: pasarela ───────────────────────────%s\n' "$TENUE" "$FIN"
   fi
-  ver_en_vivo pasarela "$LOGS/pasarela.log" "$PID_PASARELA"
+  ver_en_vivo "$LOGS/pasarela.log" "$PID_PASARELA"
 else
   aviso "Este sistema no tiene 'tail --pid': los registros no se muestran en vivo (estan en logs/)."
 fi
 
-# Si alguno se cae, se apaga el otro y se avisa (sus ultimas lineas ya se vieron arriba).
+# Si la pasarela se cae se avisa (sus ultimas lineas ya se vieron arriba).
 while true; do
   for pid in "${PIDS[@]}"; do
     if ! kill -0 "$pid" 2>/dev/null; then
       sleep 1   # que la vista en vivo alcance a mostrar las ultimas lineas
-      aviso "Un proceso se detuvo solo (detalle arriba y en logs/). Se apaga el resto."
+      aviso "La pasarela se detuvo sola (detalle arriba y en logs/pasarela.log)."
       exit 1
     fi
   done

@@ -35,7 +35,7 @@ const filtered = computed(() =>
 )
 
 function setup(m: Merchant) {
-  if (m.settlementMode === 'DIRECT' && !m.bnb.configured) return 'Faltan credenciales BNB'
+  if (m.settlementMode === 'DIRECT' && !m.bankCredentials.configured) return 'Faltan credenciales del banco'
   if (m.settlementMode === 'COLLECTED' && !m.bankAccount) return 'Falta cuenta bancaria'
   if (!m.apiKey.configured) return 'Sin API key'
   return 'Completa'

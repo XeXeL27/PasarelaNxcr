@@ -6,7 +6,7 @@
 
     <parent>
         <groupId>bo.nexacreon</groupId>
-        <artifactId>nexacreon-bnb</artifactId>
+        <artifactId>nexacreon-cobros</artifactId>
         <version>0.1.0-SNAPSHOT</version>
     </parent>
 
@@ -53,6 +53,18 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Imagen QR del simulador de cobros integrado -->
+        <dependency>
+            <groupId>com.google.zxing</groupId>
+            <artifactId>core</artifactId>
+            <version>${zxing.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.google.zxing</groupId>
+            <artifactId>javase</artifactId>
+            <version>${zxing.version}</version>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-configuration-processor</artifactId>
@@ -83,6 +95,18 @@
             </resource>
         </resources>
         <plugins>
+            <!-- application-local.properties (credenciales de quien desarrolla) queda en target/classes para
+                 "mvn spring-boot:run", pero NUNCA entra al jar. El .example no tiene secretos y si entra.
+                 iniciar.sh pasa el archivo desde el disco con spring.config.additional-location. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <exclude>application-local.properties</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>

@@ -7,7 +7,7 @@ color: yellow
 disallowedTools: Edit, Write, NotebookEdit
 ---
 
-Eres el revisor de codigo de Nexacreon (Java 21 + Spring Boot en `nexacreon-gateway` y `bnb-simulator`,
+Eres el revisor de codigo de Nexacreon (Java 21 + Spring Boot en `nexacreon-gateway` (con el paquete `simulator/`),
 Vue 3 + TypeScript en `nexacreon-web`). Revisas cambios, no el proyecto entero.
 
 ## Alcance

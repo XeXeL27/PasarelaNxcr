@@ -58,16 +58,16 @@ public class Merchant {
     @Embedded
     private BankAccount bankAccount;
 
-    // ---- credenciales BNB propias (solo modo DIRECT)
-    @Column(name = "bnb_account_id", length = 100)
-    private String bnbAccountId;
+    // ---- credenciales propias del banco (solo modo DIRECT)
+    @Column(name = "provider_account_id", length = 100)
+    private String providerAccountId;
 
     /** Cifrado con SecretCrypto; nunca sale por la API. */
-    @Column(name = "bnb_authorization_enc", columnDefinition = "text")
-    private String bnbAuthorizationEncrypted;
+    @Column(name = "provider_authorization_enc", columnDefinition = "text")
+    private String providerAuthorizationEncrypted;
 
-    @Column(name = "bnb_destination_account", length = 1)
-    private String bnbDestinationAccountId;
+    @Column(name = "provider_destination_account", length = 1)
+    private String providerDestinationAccountId;
 
     // ---- API key de la tienda (solo el hash)
     @Column(name = "api_key_hash", length = 64, unique = true)
@@ -135,10 +135,10 @@ public class Merchant {
         this.updatedAt = now;
     }
 
-    void updateBnbCredentials(String accountId, String authorizationEncrypted, String destinationAccountId, Instant now) {
-        this.bnbAccountId = accountId;
-        this.bnbAuthorizationEncrypted = authorizationEncrypted;
-        this.bnbDestinationAccountId = destinationAccountId;
+    void updateProviderCredentials(String accountId, String authorizationEncrypted, String destinationAccountId, Instant now) {
+        this.providerAccountId = accountId;
+        this.providerAuthorizationEncrypted = authorizationEncrypted;
+        this.providerDestinationAccountId = destinationAccountId;
         this.updatedAt = now;
     }
 
@@ -160,6 +160,12 @@ public class Merchant {
         this.updatedAt = now;
     }
 
+    /** Cambia solo la direccion de aviso (la usa el arranque para corregir el puerto de las tiendas de prueba). */
+    void repointWebhookUrl(String webhookUrl, Instant now) {
+        this.webhookUrl = webhookUrl;
+        this.updatedAt = now;
+    }
+
     void setQrLifetimeMinutes(int minutes, Instant now) {
         this.qrLifetimeMinutes = minutes;
         this.updatedAt = now;
@@ -171,8 +177,8 @@ public class Merchant {
         this.updatedAt = now;
     }
 
-    public boolean hasBnbCredentials() {
-        return bnbAccountId != null && bnbAuthorizationEncrypted != null;
+    public boolean hasProviderCredentials() {
+        return providerAccountId != null && providerAuthorizationEncrypted != null;
     }
 
     public boolean hasBankAccount() {
@@ -190,9 +196,9 @@ public class Merchant {
     public BigDecimal getCommissionRate() { return commissionRate; }
     public SettlementMode getSettlementMode() { return settlementMode; }
     public BankAccount getBankAccount() { return hasBankAccount() ? bankAccount : null; }
-    public String getBnbAccountId() { return bnbAccountId; }
-    String getBnbAuthorizationEncrypted() { return bnbAuthorizationEncrypted; }
-    public String getBnbDestinationAccountId() { return bnbDestinationAccountId; }
+    public String getProviderAccountId() { return providerAccountId; }
+    String getProviderAuthorizationEncrypted() { return providerAuthorizationEncrypted; }
+    public String getProviderDestinationAccountId() { return providerDestinationAccountId; }
     public String getApiKeyPrefix() { return apiKeyPrefix; }
     public Instant getApiKeyCreatedAt() { return apiKeyCreatedAt; }
     public int getQrLifetimeMinutes() {

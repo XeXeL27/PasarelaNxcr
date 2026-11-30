@@ -24,6 +24,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -36,13 +38,15 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 
+import bo.nexacreon.gateway.bootstrap.StartupInitializer;
+import bo.nexacreon.gateway.merchant.MerchantService;
 import bo.nexacreon.gateway.notify.WebhookDispatcher;
 import bo.nexacreon.gateway.notify.WebhookSigner;
 import bo.nexacreon.gateway.payment.PaymentExpiryJob;
 import bo.nexacreon.gateway.provider.ProviderQrState;
 import bo.nexacreon.gateway.provider.QrCharge;
 import bo.nexacreon.gateway.provider.QrChargeStatus;
-import bo.nexacreon.gateway.provider.bnb.BnbQrProvider;
+import bo.nexacreon.gateway.provider.bank.BankQrProvider;
 
 /** Duracion de los QR, vencimiento automatico y avisos firmados al sistema del comercio. */
 @SpringBootTest(properties = {"nexacreon.admin.username=admin", "nexacreon.admin.password=admin-test-1"})
@@ -66,8 +70,17 @@ class IntegrationTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    StartupInitializer initializer;
+
+    @Autowired
+    MerchantService merchants;
+
+    @Value("${server.port}")
+    int serverPort;
+
     @MockitoBean
-    BnbQrProvider bnb;
+    BankQrProvider bank;
 
     String admin;
 
@@ -78,7 +91,7 @@ class IntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        when(bnb.code()).thenReturn("BNB");
+        when(bank.code()).thenReturn(BankQrProvider.CODE);
         admin = login();
         receiver = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         receiver.createContext("/hook", ex -> {
@@ -144,7 +157,7 @@ class IntegrationTest {
     }
 
     private JsonNode createPayment(String merchantId, String qrId, String extra) throws Exception {
-        when(bnb.createQr(any(), any())).thenReturn(new QrCharge(qrId, "PNG", LocalDate.now().plusDays(1)));
+        when(bank.createQr(any(), any())).thenReturn(new QrCharge(qrId, "PNG", LocalDate.now().plusDays(1)));
         return call(post("/api/panel/payments/qr"), """
                 {"merchantId":"%s","externalReference":"ref-%s","amount":80.00,"description":"Pedido"%s}
                 """.formatted(merchantId, qrId, extra), 201);
@@ -180,11 +193,11 @@ class IntegrationTest {
         String paymentId = p.get("id").asText();
         jdbc.update("update payments set expires_at = ? where id = ?", java.sql.Timestamp.from(Instant.now().minusSeconds(5)),
                 java.util.UUID.fromString(paymentId));
-        when(bnb.getStatus(any(), eq("INT-EXP-1"))).thenReturn(new QrChargeStatus("INT-EXP-1", ProviderQrState.PENDING, 1, null, null));
+        when(bank.getStatus(any(), eq("INT-EXP-1"))).thenReturn(new QrChargeStatus("INT-EXP-1", ProviderQrState.PENDING, 1, null, null));
 
         expiryJob.run();
 
-        verify(bnb).cancel(any(), eq("INT-EXP-1"));
+        verify(bank).cancel(any(), eq("INT-EXP-1"));
         JsonNode after = call(get("/api/panel/payments/" + paymentId), null, 200);
         assertThat(after.get("status").asText()).isEqualTo("EXPIRED");
 
@@ -199,11 +212,11 @@ class IntegrationTest {
         JsonNode p = createPayment(id, "INT-EXP-2", "");
         jdbc.update("update payments set expires_at = ? where id = ?", java.sql.Timestamp.from(Instant.now().minusSeconds(5)),
                 java.util.UUID.fromString(p.get("id").asText()));
-        when(bnb.getStatus(any(), eq("INT-EXP-2"))).thenReturn(new QrChargeStatus("INT-EXP-2", ProviderQrState.PAID, 2, "V-9", null));
+        when(bank.getStatus(any(), eq("INT-EXP-2"))).thenReturn(new QrChargeStatus("INT-EXP-2", ProviderQrState.PAID, 2, "V-9", null));
 
         expiryJob.run();
 
-        verify(bnb, never()).cancel(any(), eq("INT-EXP-2"));
+        verify(bank, never()).cancel(any(), eq("INT-EXP-2"));
         assertThat(call(get("/api/panel/payments/" + p.get("id").asText()), null, 200).get("status").asText()).isEqualTo("PAID");
     }
 
@@ -213,8 +226,8 @@ class IntegrationTest {
     void alPagarseLlegaUnAvisoFirmadoConElSecretoDelComercio() throws Exception {
         String[] m = merchant(60, true);
         JsonNode p = createPayment(m[0], "INT-PAY-1", "");
-        when(bnb.getStatus(any(), eq("INT-PAY-1"))).thenReturn(new QrChargeStatus("INT-PAY-1", ProviderQrState.PAID, 2, "V-1", null));
-        mvc.perform(post("/webhooks/bnb").contentType(MediaType.APPLICATION_JSON).content("{\"QRId\":\"INT-PAY-1\"}"));
+        when(bank.getStatus(any(), eq("INT-PAY-1"))).thenReturn(new QrChargeStatus("INT-PAY-1", ProviderQrState.PAID, 2, "V-1", null));
+        mvc.perform(post("/webhooks/bank").contentType(MediaType.APPLICATION_JSON).content("{\"QRId\":\"INT-PAY-1\"}"));
 
         dispatcher.dispatchDue();
 
@@ -265,8 +278,8 @@ class IntegrationTest {
     void sinDireccionNoSeEncolanAvisos() throws Exception {
         String id = merchant(60, false)[0];
         JsonNode p = createPayment(id, "INT-NOHOOK", "");
-        when(bnb.getStatus(any(), eq("INT-NOHOOK"))).thenReturn(new QrChargeStatus("INT-NOHOOK", ProviderQrState.PAID, 2, "V", null));
-        mvc.perform(post("/webhooks/bnb").contentType(MediaType.APPLICATION_JSON).content("{\"QRId\":\"INT-NOHOOK\"}"));
+        when(bank.getStatus(any(), eq("INT-NOHOOK"))).thenReturn(new QrChargeStatus("INT-NOHOOK", ProviderQrState.PAID, 2, "V", null));
+        mvc.perform(post("/webhooks/bank").contentType(MediaType.APPLICATION_JSON).content("{\"QRId\":\"INT-NOHOOK\"}"));
         assertThat(call(get("/api/admin/merchants/" + id + "/webhook-deliveries"), null, 200)).isEmpty();
         assertThat(p.get("status").asText()).isEqualTo("PENDING");
     }
@@ -313,4 +326,52 @@ class IntegrationTest {
                 .isNotEqualTo(WebhookSigner.sign(m[1], ts, hook.get("body")));
     }
 
+    // ------------------------------------------------------------------ simulador integrado
+
+    @Test
+    void laTiendaDePruebaAvisaAlReceptorDeEstaMismaPasarela() {
+        jdbc.update("delete from merchants where id = ?", "tienda-2");
+        merchants.ensureDemoDirectMerchant("http://localhost:9999");
+
+        assertThat(jdbc.queryForObject("select webhook_url from merchants where id = ?", String.class, "tienda-2"))
+                .isEqualTo("http://localhost:9999/sim/merchant-hooks/tienda-2");
+    }
+
+    @Test
+    void alCorregirElAvisoSeRespetaLaRutaBaseYNoSeTocaLoQueNoEsDelSimulador() throws Exception {
+        String conRuta = merchant(30, false)[0];
+        String ajeno = merchant(30, false)[0];
+        call(put("/api/admin/merchants/" + conRuta + "/integration"),
+                "{\"qrLifetimeMinutes\":30,\"webhookUrl\":\"http://localhost:9/otra/sim/merchant-hooks/tienda-y\"}", 200);
+        call(put("/api/admin/merchants/" + ajeno + "/integration"),
+                "{\"qrLifetimeMinutes\":30,\"webhookUrl\":\"http://localhost:9/sim/otra-cosa/tienda-z\"}", 200);
+
+        merchants.repointLocalSimulatorHooks("http://localhost:8080/app");
+
+        assertThat(jdbc.queryForObject("select webhook_url from merchants where id = ?", String.class, conRuta))
+                .isEqualTo("http://localhost:8080/app/sim/merchant-hooks/tienda-y");
+        assertThat(jdbc.queryForObject("select webhook_url from merchants where id = ?", String.class, ajeno))
+                .isEqualTo("http://localhost:9/sim/otra-cosa/tienda-z");
+    }
+
+    @Test
+    void alArrancarConOtroPuertoSeCorrigeElAvisoDeLasTiendasDePrueba() throws Exception {
+        String viejo = merchant(30, false)[0];
+        String otraTienda = merchant(30, true)[0];
+        call(put("/api/admin/merchants/" + viejo + "/integration"),
+                "{\"qrLifetimeMinutes\":30,\"webhookUrl\":\"http://localhost:9/sim/merchant-hooks/tienda-x\"}", 200);
+
+        initializer.run(new DefaultApplicationArguments());
+
+        String base = "http://localhost:" + serverPort + "/sim/merchant-hooks/";
+        assertThat(jdbc.queryForObject("select webhook_url from merchants where id = ?", String.class, viejo))
+                .isEqualTo(base + "tienda-x");
+        // Un aviso a otro servidor no se toca
+        assertThat(jdbc.queryForObject("select webhook_url from merchants where id = ?", String.class, otraTienda))
+                .isEqualTo(hookUrl());
+        // Repetir no cambia nada
+        initializer.run(new DefaultApplicationArguments());
+        assertThat(jdbc.queryForObject("select webhook_url from merchants where id = ?", String.class, viejo))
+                .isEqualTo(base + "tienda-x");
+    }
 }

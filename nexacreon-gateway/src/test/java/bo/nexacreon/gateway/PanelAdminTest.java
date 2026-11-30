@@ -34,7 +34,7 @@ import bo.nexacreon.gateway.merchant.MerchantRepository;
 import bo.nexacreon.gateway.provider.ProviderQrState;
 import bo.nexacreon.gateway.provider.QrCharge;
 import bo.nexacreon.gateway.provider.QrChargeStatus;
-import bo.nexacreon.gateway.provider.bnb.BnbQrProvider;
+import bo.nexacreon.gateway.provider.bank.BankQrProvider;
 
 /** Login, permisos por rol, ABM de comercios, modo directo y liquidaciones. */
 @SpringBootTest(properties = {"nexacreon.admin.username=admin", "nexacreon.admin.password=admin-test-1"})
@@ -53,13 +53,13 @@ class PanelAdminTest {
     MerchantRepository merchantRepository;
 
     @MockitoBean
-    BnbQrProvider bnb;
+    BankQrProvider bank;
 
     String admin;
 
     @BeforeEach
     void setUp() throws Exception {
-        when(bnb.code()).thenReturn("BNB");
+        when(bank.code()).thenReturn(BankQrProvider.CODE);
         admin = login("admin", "admin-test-1");
     }
 
@@ -101,15 +101,15 @@ class PanelAdminTest {
     }
 
     private JsonNode createPayment(String token, String merchantId, String ref, String qrId) throws Exception {
-        when(bnb.createQr(any(), any())).thenReturn(new QrCharge(qrId, "PNG", LocalDate.now().plusDays(1)));
+        when(bank.createQr(any(), any())).thenReturn(new QrCharge(qrId, "PNG", LocalDate.now().plusDays(1)));
         return call(post("/api/panel/payments/qr"), token, """
                 {"merchantId":"%s","externalReference":"%s","amount":100.00,"description":"Pedido"}
                 """.formatted(merchantId == null ? "" : merchantId, ref), 201);
     }
 
     private void pay(String qrId) throws Exception {
-        when(bnb.getStatus(any(), eq(qrId))).thenReturn(new QrChargeStatus(qrId, ProviderQrState.PAID, 2, "V-" + qrId, null));
-        mvc.perform(post("/webhooks/bnb").contentType(MediaType.APPLICATION_JSON).content("{\"QRId\":\"" + qrId + "\"}"))
+        when(bank.getStatus(any(), eq(qrId))).thenReturn(new QrChargeStatus(qrId, ProviderQrState.PAID, 2, "V-" + qrId, null));
+        mvc.perform(post("/webhooks/bank").contentType(MediaType.APPLICATION_JSON).content("{\"QRId\":\"" + qrId + "\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAID"));
     }
 
@@ -296,7 +296,7 @@ class PanelAdminTest {
         JsonNode m = createMerchant("TIENDA EPSILON", "COLLECTED", false);
         String id = m.get("id").asText();
         call(post("/api/admin/merchants/" + id + "/suspend"), admin, null, 200);
-        when(bnb.createQr(any(), any())).thenReturn(new QrCharge("1", "PNG", LocalDate.now()));
+        when(bank.createQr(any(), any())).thenReturn(new QrCharge("1", "PNG", LocalDate.now()));
         call(post("/api/panel/payments/qr"), admin,
                 "{\"merchantId\":\"" + id + "\",\"externalReference\":\"r\",\"amount\":10,\"description\":\"x\"}", 422);
     }
@@ -307,27 +307,27 @@ class PanelAdminTest {
         String id = m.get("id").asText();
 
         // Sin credenciales no puede cobrar
-        when(bnb.createQr(any(), any())).thenReturn(new QrCharge("82000", "PNG", LocalDate.now()));
+        when(bank.createQr(any(), any())).thenReturn(new QrCharge("82000", "PNG", LocalDate.now()));
         call(post("/api/panel/payments/qr"), admin,
                 "{\"merchantId\":\"" + id + "\",\"externalReference\":\"r0\",\"amount\":10,\"description\":\"x\"}", 422);
 
-        JsonNode saved = call(put("/api/admin/merchants/" + id + "/bnb-credentials"), admin,
-                "{\"accountId\":\"zeta-bnb\",\"authorizationId\":\"clave-secreta-zeta\",\"destinationAccountId\":\"2\"}", 200);
-        assertThat(saved.get("bnb").get("configured").asBoolean()).isTrue();
+        JsonNode saved = call(put("/api/admin/merchants/" + id + "/bank-credentials"), admin,
+                "{\"accountId\":\"zeta-bank\",\"authorizationId\":\"clave-secreta-zeta\",\"destinationAccountId\":\"2\"}", 200);
+        assertThat(saved.get("bankCredentials").get("configured").asBoolean()).isTrue();
         assertThat(saved.toString()).doesNotContain("clave-secreta-zeta");
-        assertThat(merchantRepository.findById(id).orElseThrow().hasBnbCredentials()).isTrue();
+        assertThat(merchantRepository.findById(id).orElseThrow().hasProviderCredentials()).isTrue();
 
         JsonNode p = createPayment(admin, id, "r1", "82001");
         assertThat(p.get("fundsDestination").asText()).isEqualTo("MERCHANT");
         assertThat(p.get("commission").decimalValue()).isEqualByComparingTo("2.00");
-        verify(bnb).createQr(argThat(c -> c != null && c.accountId().equals("zeta-bnb")
+        verify(bank).createQr(argThat(c -> c != null && c.accountId().equals("zeta-bank")
                 && c.authorizationId().equals("clave-secreta-zeta") && c.destinationAccountId().equals("2")), any());
 
         // Cambiar el accountId sin reenviar la clave conserva la clave guardada
-        call(put("/api/admin/merchants/" + id + "/bnb-credentials"), admin,
-                "{\"accountId\":\"zeta-bnb-2\",\"authorizationId\":\"\",\"destinationAccountId\":\"1\"}", 200);
+        call(put("/api/admin/merchants/" + id + "/bank-credentials"), admin,
+                "{\"accountId\":\"zeta-bank-2\",\"authorizationId\":\"\",\"destinationAccountId\":\"1\"}", 200);
         pay("82001");
-        verify(bnb).getStatus(argThat(c -> c != null && c.accountId().equals("zeta-bnb-2")
+        verify(bank).getStatus(argThat(c -> c != null && c.accountId().equals("zeta-bank-2")
                 && c.authorizationId().equals("clave-secreta-zeta")), eq("82001"));
     }
 
@@ -336,7 +336,7 @@ class PanelAdminTest {
         JsonNode m = createMerchant("TIENDA ETA", "COLLECTED", false);
         JsonNode p = createPayment(admin, m.get("id").asText(), "r1", "83001");
         assertThat(p.get("fundsDestination").asText()).isEqualTo("NEXACREON");
-        verify(bnb).createQr(isNull(), any());
+        verify(bank).createQr(isNull(), any());
     }
 
     // ------------------------------------------------------------------ liquidaciones
@@ -396,7 +396,7 @@ class PanelAdminTest {
     void modoDirectoGeneraCobroDeComision() throws Exception {
         JsonNode m = createMerchant("TIENDA IOTA", "DIRECT", false);
         String id = m.get("id").asText();
-        call(put("/api/admin/merchants/" + id + "/bnb-credentials"), admin,
+        call(put("/api/admin/merchants/" + id + "/bank-credentials"), admin,
                 "{\"accountId\":\"iota\",\"authorizationId\":\"k\",\"destinationAccountId\":\"1\"}", 200);
         createPayment(admin, id, "i1", "85001");
         pay("85001");

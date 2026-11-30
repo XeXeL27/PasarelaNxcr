@@ -11,8 +11,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import bo.nexacreon.gateway.common.BusinessRuleException;
-import bo.nexacreon.gateway.provider.bnb.BnbEnvironment;
-import bo.nexacreon.gateway.provider.bnb.BnbProperties;
+import bo.nexacreon.gateway.provider.bank.BankEnvironment;
+import bo.nexacreon.gateway.provider.bank.BankProperties;
 
 /**
  * Que URL se acepta para los avisos. Como la pasarela hace la peticion desde adentro de la red,
@@ -22,7 +22,7 @@ import bo.nexacreon.gateway.provider.bnb.BnbProperties;
  *   - el host no puede ser ni resolver a una direccion interna (localhost, 10.x, 192.168.x,
  *     172.16-31.x, 169.254.x de metadatos de la nube, 100.64.x, fc00::/7...). Se revisa al guardar
  *     y otra vez antes de cada envio, por si el DNS cambio.
- * Con el simulador (BNB_ENVIRONMENT=SIMULATOR) se permiten http y localhost, para probar en la
+ * Con el simulador (BANK_ENVIRONMENT=SIMULATOR) se permiten http y localhost, para probar en la
  * misma maquina.
  */
 @Component
@@ -33,8 +33,8 @@ public class WebhookUrlPolicy {
     private final boolean allowLocal;
 
     @Autowired
-    public WebhookUrlPolicy(BnbProperties bnb) {
-        this(bnb.environment() == BnbEnvironment.SIMULATOR);
+    public WebhookUrlPolicy(BankProperties bank) {
+        this(bank.environment() == BankEnvironment.SIMULATOR);
     }
 
     WebhookUrlPolicy(boolean allowLocal) {

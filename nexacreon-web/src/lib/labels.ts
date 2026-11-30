@@ -97,12 +97,26 @@ export const webhookEvents: Option[] = [
   { value: 'test.ping', label: 'PRUEBA', tone: 'azul' },
 ]
 
-/** Estados del simulador BNB (statusId). */
+/** Estados del simulador de cobros (statusId). */
 export const simStatus: Option[] = [
   { value: '1', label: 'PENDIENTE', tone: 'ambar' },
   { value: '2', label: 'PAGADO', tone: 'verde' },
   { value: '3', label: 'VENCIDO', tone: 'gris' },
   { value: '4', label: 'ERROR / ANULADO', tone: 'roja' },
+]
+
+/** Ambiente del banco al que esta conectada la pasarela (valor de la API: bankEnvironment). */
+export const bankEnvironments: Option[] = [
+  { value: 'SIMULATOR', label: 'SIMULADOR DE COBROS', tone: 'ambar' },
+  { value: 'TEST', label: 'BANCO DE PRUEBAS', tone: 'azul' },
+  { value: 'PROD', label: 'BANCO EN PRODUCCION', tone: 'verde' },
+]
+
+/** Insignia corta del ambiente (barra superior). */
+export const bankEnvironmentBadges: Option[] = [
+  { value: 'SIMULATOR', label: 'SIMULADOR' },
+  { value: 'TEST', label: 'BANCO DE PRUEBAS' },
+  { value: 'PROD', label: 'BANCO' },
 ]
 
 /** Bancos de Bolivia para la cuenta de liquidacion. */

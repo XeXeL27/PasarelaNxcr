@@ -63,7 +63,7 @@ async function submit() {
     await dialog.success(
       'Comercio registrado',
       m.settlementMode === 'DIRECT'
-        ? `${m.tradeName} cobra en su propia cuenta: cargue sus credenciales BNB en la ficha para que pueda generar QR.`
+        ? `${m.tradeName} cobra en su propia cuenta: cargue sus credenciales del banco en la ficha para que pueda generar QR.`
         : `${m.tradeName} ya puede generar cobros QR.`,
     )
   } catch (e) {

@@ -29,10 +29,10 @@ import bo.nexacreon.gateway.merchant.MerchantService;
 import bo.nexacreon.gateway.provider.ProviderQrState;
 import bo.nexacreon.gateway.provider.QrCharge;
 import bo.nexacreon.gateway.provider.QrChargeStatus;
-import bo.nexacreon.gateway.provider.bnb.BnbQrProvider;
+import bo.nexacreon.gateway.provider.bank.BankQrProvider;
 
 /** Flujo completo del gateway con el banco reemplazado por un mock. */
-@SpringBootTest(properties = "nexacreon.bnb.webhook-secret=s3creto")
+@SpringBootTest(properties = "nexacreon.bank.webhook-secret=s3creto")
 @AutoConfigureMockMvc
 class PaymentFlowTest {
 
@@ -46,21 +46,21 @@ class PaymentFlowTest {
     MerchantService merchants;
 
     @MockitoBean
-    BnbQrProvider bnb;
+    BankQrProvider bank;
 
     /** API key de la tienda de prueba (se regenera antes de cada test). */
     String apiKey;
 
     @BeforeEach
     void setUp() {
-        when(bnb.code()).thenReturn("BNB");
+        when(bank.code()).thenReturn(BankQrProvider.CODE);
         merchants.ensureLegacy("tienda-1");
         merchants.ensureLegacy("tienda-2");
         apiKey = merchants.regenerateApiKey("tienda-1").apiKey();
     }
 
     private JsonNode createPayment(String ref, String qrId) throws Exception {
-        when(bnb.createQr(any(), any())).thenReturn(new QrCharge(qrId, "BASE64PNG", LocalDate.now().plusDays(1)));
+        when(bank.createQr(any(), any())).thenReturn(new QrCharge(qrId, "BASE64PNG", LocalDate.now().plusDays(1)));
         String body = mvc.perform(post("/api/v1/payments/qr")
                         .header("X-Api-Key", apiKey)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -73,7 +73,7 @@ class PaymentFlowTest {
     }
 
     private org.springframework.test.web.servlet.ResultActions webhook(String qrId, String secret) throws Exception {
-        return mvc.perform(post("/webhooks/bnb")
+        return mvc.perform(post("/webhooks/bank")
                 .header("X-Nexacreon-Webhook-Secret", secret)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"QRId\":\"" + qrId + "\",\"VoucherId\":\"V-1\",\"originName\":\"JUAN PEREZ\"}"));
@@ -96,7 +96,7 @@ class PaymentFlowTest {
         JsonNode b = createPayment("orden-dup", "2002");
 
         org.assertj.core.api.Assertions.assertThat(b.get("id").asText()).isEqualTo(a.get("id").asText());
-        verify(bnb, times(1)).createQr(any(), any());
+        verify(bank, times(1)).createQr(any(), any());
     }
 
     @Test
@@ -104,16 +104,16 @@ class PaymentFlowTest {
         JsonNode p = createPayment("orden-3", "3001");
 
         // El banco todavia dice pendiente: el webhook no alcanza para marcar pagado
-        when(bnb.getStatus(any(), eq("3001"))).thenReturn(new QrChargeStatus("3001", ProviderQrState.PENDING, 1, null, null));
+        when(bank.getStatus(any(), eq("3001"))).thenReturn(new QrChargeStatus("3001", ProviderQrState.PENDING, 1, null, null));
         webhook("3001", "s3creto").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
 
         // Ahora el banco confirma el pago
-        when(bnb.getStatus(any(), eq("3001"))).thenReturn(new QrChargeStatus("3001", ProviderQrState.PAID, 2, "V-999", null));
+        when(bank.getStatus(any(), eq("3001"))).thenReturn(new QrChargeStatus("3001", ProviderQrState.PAID, 2, "V-999", null));
         webhook("3001", "s3creto").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAID"));
 
         // Webhook repetido: no vuelve a consultar al banco
         webhook("3001", "s3creto").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAID"));
-        verify(bnb, times(2)).getStatus(any(), eq("3001"));
+        verify(bank, times(2)).getStatus(any(), eq("3001"));
 
         mvc.perform(get("/api/v1/payments/" + p.get("id").asText()).header("X-Api-Key", apiKey))
                 .andExpect(jsonPath("$.status").value("PAID"))
@@ -125,7 +125,7 @@ class PaymentFlowTest {
     void webhookConSecretoInvalidoSeRechaza() throws Exception {
         createPayment("orden-4", "4001");
         webhook("4001", "otro").andExpect(status().isUnauthorized());
-        verify(bnb, never()).getStatus(any(), eq("4001"));
+        verify(bank, never()).getStatus(any(), eq("4001"));
     }
 
     @Test
@@ -164,12 +164,12 @@ class PaymentFlowTest {
     @Test
     void anularConsultaAntesAlBanco() throws Exception {
         JsonNode p = createPayment("orden-6", "6001");
-        when(bnb.getStatus(any(), eq("6001"))).thenReturn(new QrChargeStatus("6001", ProviderQrState.PENDING, 1, null, null));
+        when(bank.getStatus(any(), eq("6001"))).thenReturn(new QrChargeStatus("6001", ProviderQrState.PENDING, 1, null, null));
 
         mvc.perform(post("/api/v1/payments/" + p.get("id").asText() + "/cancel").header("X-Api-Key", apiKey))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
-        verify(bnb).cancel(any(), eq("6001"));
+        verify(bank).cancel(any(), eq("6001"));
     }
 
     @Test

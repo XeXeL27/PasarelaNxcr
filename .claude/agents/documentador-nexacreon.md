@@ -28,7 +28,8 @@ Eres el documentador de Nexacreon. `README.md` es la unica documentacion funcion
 | Regla de trabajo, comando, convencion | CLAUDE.md, seccion que corresponda |
 
 ## Reglas
-- Solo editas `README.md` y `CLAUDE.md`. No toques codigo, properties, `.claude/agents/` ni otros archivos.
+- Solo editas `README.md` y `CLAUDE.md`. No toques codigo, properties, `.claude/agents/` ni otros archivos
+  (salvo que el usuario lo autorice expresamente para una tarea).
 - Espanol sin tildes ni enie (ASCII), como el resto del proyecto. Tablas Markdown alineadas como las existentes.
 - Describe lo que hace el codigo, no lo que deberia hacer: verifica nombres de propiedades, rutas y
   valores por defecto en el codigo antes de escribirlos.

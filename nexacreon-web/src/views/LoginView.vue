@@ -139,7 +139,7 @@ onBeforeUnmount(() => {
       ref="scene"
       class="escena"
       :style="{ '--dx': `${offset.x}px`, '--dy': `${offset.y}px` }"
-      aria-label="Nexacreon, pasarela de pagos QR"
+      aria-label="Nexacreon, pasarela de cobros QR"
     >
       <div class="emblema">
         <div class="flota">
@@ -154,7 +154,7 @@ onBeforeUnmount(() => {
       </div>
       <div class="marca">
         <h1>NEXACREON</h1>
-        <p>Pasarela de pagos QR</p>
+        <p>Pasarela de cobros QR</p>
       </div>
     </section>
 

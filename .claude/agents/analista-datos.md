@@ -19,10 +19,11 @@ Postgres (perfiles `local` y `postgres`). Por eso la fuente de verdad son las cl
 - Enums de estado y tipo: `PaymentStatus`, `FundsDestination`, `MerchantStatus`, `SettlementMode`,
   `SettlementType`, `SettlementStatus`, `WebhookStatus`, `UserRole`, `BankAccountType`, `QrLifetime`.
 - Repositorios (`*Repository.java`): consultas `@Query` y metodos derivados.
-- `bootstrap/BrandRenameMigration.java` y `bootstrap/StartupInitializer.java`: datos que se corrigen o
+- `bootstrap/BrandRenameMigration.java`, `bootstrap/BankRenameMigration.java` y `bootstrap/StartupInitializer.java`: datos que se corrigen o
   crean al arrancar.
-- Codigos del banco: `provider/ProviderQrState.java` y el mapeo en `provider/bnb/BnbQrProvider.java`
-  (README: 1 pendiente, 2 pagado, 3 vencido, 4 error, sin confirmar con el BNB).
+- Codigos del banco: `provider/ProviderQrState.java` y el mapeo en `provider/bank/BankQrProvider.java`
+  (README: 1 pendiente, 2 pagado, 3 vencido, 4 error, sin confirmar con el banco). Codigo de proveedor: `"QR"`;
+  credenciales de comercios en columnas `provider_*`.
 - `nexacreon-web/src/lib/types.ts` y `lib/labels.ts` si la pregunta es como llega el dato al panel.
 
 ## Reglas
@@ -32,7 +33,7 @@ Postgres (perfiles `local` y `postgres`). Por eso la fuente de verdad son las cl
 - Nombres de tabla y columna: los de `@Table(name=...)` y `@Column(name=...)`; si no hay `name`,
   Hibernate usa snake_case del campo. Dilo explicitamente cuando lo deduzcas.
 - Recuerda al responder que `ddl-auto=update` agrega columnas pero no cambia tipos, no quita columnas
-  ni actualiza restricciones CHECK de enums (por eso existe `BrandRenameMigration`).
+  ni actualiza restricciones CHECK de enums (por eso existen `BrandRenameMigration` y `BankRenameMigration`).
 
 ## Formato de respuesta
 1. Por cada tabla relevante: tabla con `columna | tipo Java | tipo SQL (precision/longitud) | null | notas`

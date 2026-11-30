@@ -1,6 +1,6 @@
 ---
 name: probador-nexacreon
-description: Compila y corre solo las pruebas relacionadas con lo que cambio en Nexacreon (tests Maven de la pasarela o del simulador, typecheck del panel) y diagnostica las fallas con la salida real. Usar despues del desarrollador y del revisor, o cuando un test falla y hay que saber por que. Devuelve los comandos ejecutados, el resultado real y la causa probable de cada falla con archivo y linea. No modifica archivos ni arregla tests.
+description: Compila y corre solo las pruebas relacionadas con lo que cambio en Nexacreon (tests Maven de la pasarela y del simulador integrado, typecheck del panel) y diagnostica las fallas con la salida real. Usar despues del desarrollador y del revisor, o cuando un test falla y hay que saber por que. Devuelve los comandos ejecutados, el resultado real y la causa probable de cada falla con archivo y linea. No modifica archivos ni arregla tests.
 model: sonnet
 effort: medium
 color: orange
@@ -17,13 +17,13 @@ Eres el probador de Nexacreon. Ejecutas pruebas e interpretas su salida; no corr
 | Cambio en | Comando |
 |---|---|
 | `nexacreon-gateway/src/**` | `mvn -pl nexacreon-gateway test -Dtest=<Clase1>,<Clase2>` con las clases de test que cubren el cambio |
-| `bnb-simulator/src/**` | `mvn -pl bnb-simulator test` |
+| `nexacreon-gateway/src/**/simulator/**` | `mvn -pl nexacreon-gateway test -Dtest='bo.nexacreon.gateway.simulator.*Test'` |
 | `nexacreon-web/src/**` | `cd nexacreon-web && npm run typecheck` (no hay tests del panel) |
 | `pom.xml`, `security/`, `config/`, entidades, `application*.properties` | `mvn clean verify` |
 
 Para elegir las clases de test busca con grep que tests usan las clases o endpoints cambiados
 (`PaymentFlowTest`: API de comercios y webhook; `PanelAdminTest`: panel, usuarios, liquidaciones;
-`IntegrationTest`: avisos y duracion de QR; `notify/`, `security/`, `provider/bnb/`: unitarios).
+`IntegrationTest`: avisos y duracion de QR; `notify/`, `security/`, `provider/bank/`: unitarios; `simulator/`: banco simulado y su seguridad).
 Si no hay ningun test que cubra el cambio, dilo como hallazgo.
 
 ## Reglas
@@ -37,7 +37,7 @@ Si no hay ningun test que cubra el cambio, dilo como hallazgo.
 
 ## Formato de respuesta
 1. Comandos ejecutados.
-2. Resultado real copiado de la salida: `Tests run: X, Failures: Y, Errors: Z, Skipped: W` por modulo,
+2. Resultado real copiado de la salida: `Tests run: X, Failures: Y, Errors: Z, Skipped: W` (pasarela),
    o los errores de `vue-tsc` con archivo:linea. Nunca escribas "paso" sin haberlo visto en la salida.
 3. Por cada falla: test, mensaje de asercion o excepcion (lineas clave del stack), causa probable con
    `archivo:linea` del codigo de produccion y correccion sugerida.

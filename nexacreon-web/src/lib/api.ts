@@ -28,7 +28,7 @@ export function configureApi(h: Hooks) {
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   const token = hooks.token()
-  // La sesion va a la API y a los controles del simulador (la pasarela los reenvia).
+  // La sesion va a la API y a los controles del simulador (que corre dentro de la pasarela).
   if (token && (url.startsWith('/api/') || url.startsWith('/sim/'))) headers.Authorization = `Bearer ${token}`
   if (body !== undefined) headers['Content-Type'] = 'application/json'
 

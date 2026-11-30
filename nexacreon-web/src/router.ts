@@ -22,7 +22,7 @@ export const router = createRouter({
         { path: 'cobros', component: () => import('./views/payments/PaymentsView.vue'), meta: { title: 'Cobros QR' } },
         { path: 'liquidaciones', component: () => import('./views/settlements/SettlementsView.vue'), meta: { title: 'Liquidaciones' } },
         { path: 'comercios', component: () => import('./views/merchants/MerchantsView.vue'), meta: { title: 'Comercios', admin: true } },
-        { path: 'simulador', component: () => import('./views/SimulatorView.vue'), meta: { title: 'Simulador BNB', admin: true } },
+        { path: 'simulador', component: () => import('./views/SimulatorView.vue'), meta: { title: 'Simulador de cobros', admin: true } },
         { path: 'cuenta', component: () => import('./views/account/AccountView.vue'), meta: { title: 'Mi cuenta' } },
       ],
     },
