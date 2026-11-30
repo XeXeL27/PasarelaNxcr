@@ -5,7 +5,11 @@
 #
 #   ./iniciar.sh                  compila lo que cambio y levanta
 #   ./iniciar.sh --sin-compilar   usa lo ya compilado (arranca mas rapido)
+#   ./iniciar.sh --solo-errores   en los registros en vivo muestra solo advertencias y errores
 #   ./iniciar.sh --ayuda
+#
+# Una vez listo, muestra en vivo los registros de la pasarela y del simulador con formato tipo
+# Spring Boot. Los archivos completos quedan en logs/.
 #
 # Variables opcionales:
 #   PUERTO=9090 ./iniciar.sh                    otro puerto para el panel y la API
@@ -24,11 +28,14 @@ PUERTO_SIM=8090
 PERFIL="${PERFIL:-local}"
 export BNB_ENVIRONMENT="${BNB_ENVIRONMENT:-SIMULATOR}"
 COMPILAR=1
+SOLO_ERRORES=0
 
 if [[ -t 1 ]]; then
   ROJO=$'\e[31m'; VERDE=$'\e[32m'; AMARILLO=$'\e[33m'; NEGRITA=$'\e[1m'; TENUE=$'\e[2m'; FIN=$'\e[0m'
+  AZUL=$'\e[34m'; MORADO=$'\e[35m'; CELESTE=$'\e[36m'
 else
   ROJO=""; VERDE=""; AMARILLO=""; NEGRITA=""; TENUE=""; FIN=""
+  AZUL=""; MORADO=""; CELESTE=""
 fi
 
 paso()  { printf '%s>%s %s\n' "$NEGRITA" "$FIN" "$*"; }
@@ -38,7 +45,8 @@ falla() { printf '%sx %s%s\n' "$ROJO" "$*" "$FIN" >&2; exit 1; }
 for arg in "$@"; do
   case "$arg" in
     --sin-compilar) COMPILAR=0 ;;
-    -h|--ayuda|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --solo-errores) SOLO_ERRORES=1 ;;
+    -h|--ayuda|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) falla "Opcion desconocida: $arg (use --ayuda)" ;;
   esac
 done
@@ -100,6 +108,123 @@ if command -v unzip >/dev/null && ! unzip -l "$JAR_PASARELA" 2>/dev/null | grep 
   aviso "El jar no trae el panel: ejecute ./iniciar.sh sin --sin-compilar."
 fi
 
+# ---------------------------------------------------------------- registros en vivo
+# formatear <servicio> <log>: lee lineas de log de Spring Boot por la entrada y las muestra como la
+# consola de Spring (hora, nivel en color, servicio, hilo, clase, mensaje). En los errores muestra la
+# excepcion, los "Caused by" y las lineas de nuestro codigo (bo.nexacreon); las de Spring/Java se
+# resumen en "... N lineas ocultas" (en el archivo quedan completas).
+formatear() {
+  set +e
+  local servicio=$1 archivo=${2#"$RAIZ"/}
+  local linea="" resto="" texto="" visible=1 ocultas=0 primera=0 rc col_srv col_nivel
+  local ultima_oculta="" pista=1
+  local re_cabecera='^[0-9-]+T([0-9:.]+)[^ ]*[ ]+(ERROR|WARN|INFO|DEBUG|TRACE)[ ]+[0-9]+[ ]+---[ ]+(\[[^]]*\][ ]+)?\[[ ]*([^]]*)\][ ]+([^ ]+)[ ]+:[ ]?(.*)$'
+  local re_marco='^[[:space:]]+at[[:space:]]'
+  local re_propio='^[[:space:]]+at[[:space:]]+bo\.nexacreon\.'
+  local re_omitidos='^[[:space:]]*\.\.\.[[:space:]]([0-9]+)[[:space:]]'
+  local re_causa='^[[:space:]]*(Caused by:|Suppressed:)'
+  local re_excepcion='^[a-z][a-zA-Z0-9_.$]*(Exception|Error|Throwable)(:|$)'
+  if [[ "$servicio" == simulador ]]; then col_srv="$MORADO$NEGRITA"; else col_srv="$AZUL$NEGRITA"; fi
+
+  ocultar() { ocultas=$((ocultas + ${1:-1})); ultima_oculta="$texto"; }
+
+  vaciar() {
+    if [[ $ocultas -eq 1 && -n "$ultima_oculta" ]]; then
+      printf '   %s  %s%s\n' "$TENUE" "$ultima_oculta" "$FIN"     # una sola: se muestra tal cual
+    elif [[ $ocultas -gt 0 ]]; then
+      local nota=""
+      if [[ $pista == 1 ]]; then nota=" (completas en $archivo)"; pista=0; fi
+      printf '   %s  ... %d lineas de Spring/Java ocultas%s%s\n' "$TENUE" "$ocultas" "$nota" "$FIN"
+    fi
+    ocultas=0; ultima_oculta=""
+  }
+
+  procesar() {
+    if [[ $linea =~ $re_cabecera ]]; then
+      vaciar
+      local hora=${BASH_REMATCH[1]} nivel=${BASH_REMATCH[2]} hilo=${BASH_REMATCH[4]}
+      local clase=${BASH_REMATCH[5]} mensaje=${BASH_REMATCH[6]}
+      primera=0; pista=1
+      if [[ $SOLO_ERRORES == 1 && $nivel != ERROR && $nivel != WARN ]]; then visible=0; return; fi
+      visible=1
+      case $nivel in
+        ERROR) col_nivel="$ROJO$NEGRITA" ;;
+        WARN)  col_nivel="$AMARILLO" ;;
+        *)     col_nivel="$VERDE" ;;
+      esac
+      printf '%s%s%s %s%5s%s %s%-9s%s %s[%-15.15s]%s %s%-40s%s : %s\n' \
+        "$TENUE" "$hora" "$FIN" "$col_nivel" "$nivel" "$FIN" "$col_srv" "$servicio" "$FIN" \
+        "$TENUE" "$hilo" "$FIN" "$CELESTE" "$clase" "$FIN" "$mensaje"
+      return
+    fi
+    [[ $visible == 1 ]] || return
+    texto="${linea#"${linea%%[![:space:]]*}"}"
+    [[ -n "$texto" ]] || return                   # Spring deja una linea en blanco antes de la traza
+    if [[ $linea =~ $re_marco ]]; then
+      if [[ $linea == *'$$SpringCGLIB$$'* || $linea == *'<generated>'* ]]; then
+        ocultar
+      elif [[ $linea =~ $re_propio ]]; then
+        vaciar; primera=0
+        printf '   %s  %s%s\n' "$NEGRITA" "$texto" "$FIN"
+      elif [[ $primera == 1 ]]; then
+        primera=0                         # primer marco de cada excepcion: dice donde se lanzo
+        printf '   %s  %s%s\n' "$TENUE" "$texto" "$FIN"
+      else
+        ocultar
+      fi
+    elif [[ $linea =~ $re_omitidos ]]; then
+      ocultar "${BASH_REMATCH[1]}"; ultima_oculta=""
+    elif [[ $linea =~ $re_causa || $linea =~ $re_excepcion ]]; then
+      vaciar; primera=1
+      printf '   %s%s%s\n' "$ROJO" "$texto" "$FIN"
+    else
+      vaciar
+      printf '   %s\n' "$linea"
+    fi
+  }
+
+  # read con espera: si el log se queda quieto, se muestra el resumen de lineas ocultas pendiente.
+  while true; do
+    if IFS= read -r -t 0.4 linea; then
+      linea="$resto$linea"; resto=""
+      procesar
+    else
+      rc=$?
+      if [[ $rc -gt 128 ]]; then resto+="$linea"; vaciar; continue; fi
+      if [[ -n "$resto$linea" ]]; then linea="$resto$linea"; procesar; fi
+      vaciar
+      break
+    fi
+  done
+}
+
+VISTAS=()        # procesos que muestran los registros en vivo
+LOGS_ACTIVOS=()  # logs de los servicios levantados en esta sesion (para el resumen)
+
+# ver_en_vivo <servicio> <log> <pid>: sigue el log desde la linea actual hasta que el proceso termina.
+ver_en_vivo() {
+  local desde
+  desde=$(( $(wc -l < "$2") + 1 ))
+  tail -n +"$desde" -F --pid="$3" "$2" 2>/dev/null | formatear "$1" "$2" &
+  VISTAS+=($!)
+}
+
+plural() { [[ $1 == 1 ]] && printf '1 %s' "$2" || printf '%d %s' "$1" "$3"; }
+
+resumen() {
+  local errores=0 avisos=0 n f
+  for f in "${LOGS_ACTIVOS[@]}"; do
+    [[ -f "$f" ]] || continue
+    n=$(grep -cE '^[0-9-]+T[^ ]+ +ERROR ' "$f" || true); errores=$((errores + n))
+    n=$(grep -cE '^[0-9-]+T[^ ]+ +WARN ' "$f" || true);  avisos=$((avisos + n))
+  done
+  if [[ $((errores + avisos)) -gt 0 ]]; then
+    aviso "En esta sesion hubo $(plural "$errores" error errores) y $(plural "$avisos" advertencia advertencias) (ver arriba o en logs/)."
+  else
+    printf '%sSin errores ni advertencias en esta sesion.%s\n' "$TENUE" "$FIN"
+  fi
+}
+
 # ---------------------------------------------------------------- arrancar
 PIDS=()
 apagar() {
@@ -109,20 +234,23 @@ apagar() {
     paso "Apagando Nexacreon..."
     kill "${PIDS[@]}" 2>/dev/null || true
     wait "${PIDS[@]}" 2>/dev/null || true
+    # tail --pid termina solo cuando se apaga su proceso; asi se ven los ultimos registros.
+    [[ ${#VISTAS[@]} -gt 0 ]] && { wait "${VISTAS[@]}" 2>/dev/null || true; }
+    [[ ${#LOGS_ACTIVOS[@]} -gt 0 ]] && resumen
     printf '%sListo, no queda nada corriendo.%s\n' "$VERDE" "$FIN"
   fi
 }
 trap apagar EXIT
 trap 'exit 130' INT TERM HUP
 
-esperar() { # esperar <pid> <url> <nombre> <log>
-  local pid=$1 url=$2 nombre=$3 log=$4
+esperar() { # esperar <pid> <url> <nombre> <log> <servicio>
+  local pid=$1 url=$2 nombre=$3 log=$4 servicio=$5
   for _ in $(seq 1 120); do
-    kill -0 "$pid" 2>/dev/null || { tail -n 40 "$log"; falla "$nombre se detuvo al arrancar (detalle en ${log#"$RAIZ"/})."; }
+    kill -0 "$pid" 2>/dev/null || { tail -n 40 "$log" | formatear "$servicio" "$log"; falla "$nombre se detuvo al arrancar (detalle en ${log#"$RAIZ"/})."; }
     curl -s -o /dev/null --max-time 2 "$url" && return 0
     sleep 0.5
   done
-  tail -n 40 "$log"
+  tail -n 40 "$log" | formatear "$servicio" "$log"
   falla "$nombre no respondio en 60 segundos (detalle en ${log#"$RAIZ"/})."
 }
 
@@ -130,14 +258,18 @@ if [[ "$BNB_ENVIRONMENT" == "SIMULATOR" ]]; then
   [[ -n "$JAR_SIM" ]] || falla "No esta compilado el simulador: ejecute ./iniciar.sh sin --sin-compilar."
   paso "Levantando el simulador BNB (interno, puerto $PUERTO_SIM)..."
   java -jar "$JAR_SIM" --sim.webhook-url="http://localhost:$PUERTO/webhooks/bnb" >"$LOGS/simulador.log" 2>&1 &
-  PIDS+=($!)
-  esperar "${PIDS[-1]}" "http://localhost:$PUERTO_SIM/sim/qr" "El simulador" "$LOGS/simulador.log"
+  PIDS+=($!); PID_SIM=$!
+  LOGS_ACTIVOS+=("$LOGS/simulador.log")
+  esperar "$PID_SIM" "http://localhost:$PUERTO_SIM/sim/qr" "El simulador" "$LOGS/simulador.log" simulador
 fi
 
 paso "Levantando la pasarela y el panel (perfil $PERFIL, BNB $BNB_ENVIRONMENT)..."
 java -jar "$JAR_PASARELA" --spring.profiles.active="$PERFIL" --server.port="$PUERTO" >"$LOGS/pasarela.log" 2>&1 &
-PIDS+=($!)
-esperar "${PIDS[-1]}" "http://localhost:$PUERTO/" "La pasarela" "$LOGS/pasarela.log"
+PIDS+=($!); PID_PASARELA=$!
+LOGS_ACTIVOS+=("$LOGS/pasarela.log")
+esperar "$PID_PASARELA" "http://localhost:$PUERTO/" "La pasarela" "$LOGS/pasarela.log" pasarela
+
+if [[ $SOLO_ERRORES == 1 ]]; then MODO="solo advertencias y errores"; else MODO="todo (--solo-errores para ver solo los problemas)"; fi
 
 cat <<EOF
 
@@ -145,16 +277,31 @@ ${VERDE}${NEGRITA}Nexacreon esta listo${FIN}
   Panel y API:  ${NEGRITA}http://localhost:$PUERTO${FIN}
   Banco:        BNB $BNB_ENVIRONMENT
   Registros:    logs/pasarela.log$( [[ "$BNB_ENVIRONMENT" == "SIMULATOR" ]] && printf ', logs/simulador.log' )
+  En pantalla:  $MODO
 
   ${TENUE}Ctrl+C para apagar todo.${FIN}
+
 EOF
 
-# Si alguno se cae, se apaga el otro y se avisa.
+# Registros en vivo (necesita "tail --pid", de GNU coreutils; sin el, solo quedan en logs/).
+if tail --pid=$$ -n 0 /dev/null 2>/dev/null; then
+  if [[ "$BNB_ENVIRONMENT" == "SIMULATOR" ]]; then
+    printf '%s─────────────────── registros en vivo: pasarela + simulador ───────────────────%s\n' "$TENUE" "$FIN"
+    ver_en_vivo simulador "$LOGS/simulador.log" "$PID_SIM"
+  else
+    printf '%s─────────────────────────── registros en vivo: pasarela ───────────────────────────%s\n' "$TENUE" "$FIN"
+  fi
+  ver_en_vivo pasarela "$LOGS/pasarela.log" "$PID_PASARELA"
+else
+  aviso "Este sistema no tiene 'tail --pid': los registros no se muestran en vivo (estan en logs/)."
+fi
+
+# Si alguno se cae, se apaga el otro y se avisa (sus ultimas lineas ya se vieron arriba).
 while true; do
   for pid in "${PIDS[@]}"; do
     if ! kill -0 "$pid" 2>/dev/null; then
-      aviso "Un proceso se detuvo solo. Ultimas lineas de logs/pasarela.log:"
-      tail -n 20 "$LOGS/pasarela.log" || true
+      sleep 1   # que la vista en vivo alcance a mostrar las ultimas lineas
+      aviso "Un proceso se detuvo solo (detalle arriba y en logs/). Se apaga el resto."
       exit 1
     fi
   done

@@ -47,6 +47,7 @@ bnb-simulator/src/main/java/bo/nexacreon/bnbsim/
 ```bash
 ./iniciar.sh                  # compila lo que cambio y levanta todo: http://localhost:8080
 ./iniciar.sh --sin-compilar   # arranca mas rapido con lo ya compilado
+./iniciar.sh --solo-errores   # en pantalla solo advertencias y errores
 ./iniciar.sh --ayuda
 ```
 
@@ -54,6 +55,14 @@ El script revisa Java 21, Maven y Node 20, compila el panel (solo si cambio) y l
 el simulador BNB y la pasarela, y espera a que respondan. **Todo corre mientras la terminal este
 abierta: Ctrl+C (o cerrar la terminal) apaga todo**; no queda nada en segundo plano. Los registros
 quedan en `logs/pasarela.log` y `logs/simulador.log`.
+
+**Registros en vivo.** Una vez listo, la terminal muestra lo que van registrando la pasarela y el
+simulador con el formato de la consola de Spring Boot: hora, nivel en color (INFO verde, WARN amarillo,
+ERROR rojo), servicio, hilo, clase y mensaje. En los errores se ven la excepcion, los `Caused by` y las
+lineas de nuestro codigo (`bo.nexacreon...`, con archivo y numero de linea); las de Spring/Java se resumen
+en "... N lineas ocultas" y quedan completas en `logs/`. Al apagar se informa cuantos errores y
+advertencias hubo. Los archivos de `logs/` no llevan colores. Requiere `tail` de GNU (Linux); sin el,
+los registros solo quedan en `logs/`.
 
 | Variable                    | Defecto     | Para que                                                    |
 |-----------------------------|-------------|-------------------------------------------------------------|
