@@ -245,6 +245,11 @@ Propiedades: `nexacreon.jobs.enabled` (true), `nexacreon.jobs.expiry-ms` (30000)
   en cada peticion. Deshabilitar un usuario, cambiar o restablecer su contrasena o dar de baja su comercio
   lo saca del panel al instante. Al cambiar la contrasena propia se cierran las demas sesiones y la actual
   recibe un token nuevo.
+- **Pantallas del panel solo con sesion.** Escribir la URL de una pantalla (`/cobros`, `/comercios`...) no
+  alcanza: el router exige sesion en todas salvo `/login`, la confirma con el servidor (`GET /api/auth/me`)
+  la primera vez en cada pestana y revisa vencimiento e inactividad en cada cambio de pantalla. La
+  inactividad (2 horas) se guarda y cuenta aunque la pestana se haya cerrado; cerrar sesion en una pestana
+  la cierra en las demas. Los datos igual los protege la API: sin token valido responde 401.
 - **Bloqueo por intentos fallidos.** 5 contrasenas incorrectas seguidas bloquean ese usuario 15 minutos;
   20 fallos desde una misma IP bloquean la IP 15 minutos (HTTP 429). El tiempo de respuesta es el mismo
   exista o no el usuario.

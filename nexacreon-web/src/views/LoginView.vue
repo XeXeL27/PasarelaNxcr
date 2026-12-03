@@ -28,6 +28,11 @@ const serverError = ref<string | null>(null)
 const busy = ref(false)
 const notice = ref(session.closedReason)
 
+/** Solo se vuelve a rutas del propio panel ("/cobros"), nunca a "//otro-sitio" ni "/\otro-sitio". */
+function isLocalPath(path: string) {
+  return path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/\\')
+}
+
 async function submit() {
   serverError.value = null
   notice.value = null
@@ -40,7 +45,7 @@ async function submit() {
   try {
     await session.login(form.username, form.password)
     system.reset()
-    const back = typeof route.query.volver === 'string' && route.query.volver.startsWith('/') ? route.query.volver : '/cobros'
+    const back = typeof route.query.volver === 'string' && isLocalPath(route.query.volver) ? route.query.volver : '/cobros'
     router.replace(back)
   } catch (e) {
     serverError.value = e instanceof ApiError ? e.message : 'No se pudo ingresar'
