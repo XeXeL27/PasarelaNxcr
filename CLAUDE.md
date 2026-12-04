@@ -1,6 +1,6 @@
 # CLAUDE.md - Nexacreon (Pasarela de cobros QR)
 
-Contexto para Claude Code y sus subagentes (`.claude/agents/`). El detalle funcional esta en
+Contexto para Claude Code. El detalle funcional esta en
 [README.md](README.md); aca van las reglas de trabajo. Si algo de aca contradice al README, gana el
 codigo y se corrige el documento.
 
@@ -92,9 +92,37 @@ cd nexacreon-web && npm run build                       # vue-tsc + vite build -
   seguridad, pendientes) se actualiza la seccion que corresponda.
 - `README.md` -> "Pendiente antes de produccion": lista de lo que falta; tachar o quitar al resolver.
 
-## Subagentes (`.claude/agents/`)
+## Prohibido en codigo nuevo (revisar antes de dar un cambio por terminado)
 
-Flujo sugerido: `arquitecto-nexacreon` (+ `analista-datos` si toca entidades) -> `desarrollador-nexacreon`
--> `verificador-backend` / `verificador-panel` + `revisor-nexacreon` (+ `auditor-seguridad` si toca
-seguridad, dinero, webhooks o credenciales) -> `probador-nexacreon` -> `documentador-nexacreon`.
-A los revisores y verificadores se les pasa la lista de archivos cambiados (o usan `git diff`).
+Pasarela (`.java`, `.properties`):
+- `System.out`/`System.err`/`printStackTrace` (usar slf4j); `@Autowired` en campos.
+- `BigDecimal.equals` para comparar montos (usar `compareTo`); `setScale(2)` sin `RoundingMode.HALF_UP`.
+- `Instant.now()`/`LocalDate.now()` sin `clock` en `src/main`; `throw new RuntimeException(`.
+- SQL armado con concatenacion (`JdbcTemplate`/`@Query` solo con `?` o `:param`).
+- Clientes HTTP (`RestClient`, `RestTemplate`, `WebClient`) fuera de `provider/`, `notify/` y `simulator/`.
+- Columna nueva `nullable = false` en tabla existente sin valor por defecto (rompe bases con datos);
+  columnas con precision y longitud explicitas (montos `precision = 14, scale = 2`).
+- Endpoint nuevo sin cubrir en `SecurityConfig` con su rol; credenciales del banco devueltas en un DTO.
+- Secretos comparados sin tiempo constante (webhook del banco); `WebhookUrlPolicy` se aplica al guardar
+  la URL y al enviar el aviso.
+
+Panel (`.vue`, `.ts`, `.css`):
+- Colores o sombras literales fuera de `styles/tokens.css`; atributo `style="` en plantillas.
+- `fetch`/`axios` fuera de `lib/api.ts`; `alert`/`confirm`/`prompt` nativos; `v-html`.
+- URLs externas en recursos (CSP); `localStorage`/`sessionStorage` fuera de `stores/session.ts`.
+- Imports `'../../`; `: any`/`as any` (tipos en `lib/types.ts`); `<button>`/`<input>` nativos en `views/`
+  (usar `Nx*`; dentro de `components/ui/` si se permite).
+- Estados de la API (`'PAID'`, ...) mostrados sin `lib/labels.ts`. Errores de formulario con
+  `useFormErrors().fromApi`.
+
+## Forma de trabajar
+
+- Antes de crear un archivo, copiar la forma del vecino mas parecido: servicio `payment/PaymentService.java`,
+  controlador `api/PaymentController.java` + `api/dto/`, pantalla `views/merchants/MerchantCreateWindow.vue`
+  + `merchantForm.ts`, tests `PaymentFlowTest.java` (API de comercios) y `PanelAdminTest.java` (panel).
+- Cada cambio de comportamiento lleva su test. Correr solo lo afectado: Java -> `-Dtest=<Clases>`;
+  `simulator/` -> tests del simulador; panel -> `npm run typecheck`; `pom.xml`, `security/`, `config/`,
+  entidades o `application*.properties` -> `mvn clean verify`. No dar por bueno sin ver la salida real.
+- No marcar tests `@Disabled` ni aflojar asserts para que pasen: diagnosticar.
+- Si el cambio toca dinero, sesiones, API keys, credenciales, webhooks o CSP: repasar "Seguridad" del README.
+- No hacer commit ni push salvo que el usuario lo pida.
